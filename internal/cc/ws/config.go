@@ -45,6 +45,9 @@ type Config struct {
 	FixRounds int `yaml:"fix_rounds,omitempty" json:"fix_rounds,omitempty"`
 	// KeepWork local keeps task commits on this machine until delivery.
 	KeepWork string `yaml:"keep_work,omitempty" json:"keep_work,omitempty"`
+	// CLIRegistry names where this workspace's CLI releases are published,
+	// carried over unchanged from schema 3.
+	CLIRegistry map[string]string `yaml:"cli_registry,omitempty" json:"cli_registry,omitempty"`
 	// ProductionKnowledge request makes the fold arrive as a workspace request.
 	ProductionKnowledge string `yaml:"production_knowledge,omitempty" json:"production_knowledge,omitempty"`
 
