@@ -1,0 +1,272 @@
+// Package gitx is the thin layer over the git command line that the v3 CLI
+// reads Git through. Every answer about where a change is comes from here, so
+// it never writes to a code repository: the only writes are fetches and, in
+// the workspace repository, the record save.
+package gitx
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path"
+	"strings"
+)
+
+// Run executes git in dir and returns trimmed standard output.
+func Run(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "GIT_OPTIONAL_LOCKS=0")
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(errb.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return strings.TrimSpace(out.String()), fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
+	}
+	return strings.TrimSpace(out.String()), nil
+}
+
+// OK reports whether the git command succeeds.
+func OK(dir string, args ...string) bool {
+	_, err := Run(dir, args...)
+	return err == nil
+}
+
+// IsRepo reports whether dir is a Git working tree or bare repository.
+func IsRepo(dir string) bool {
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return false
+	}
+	return OK(dir, "rev-parse", "--git-dir")
+}
+
+// Resolve returns the commit a revision names, or "" when it names none.
+func Resolve(dir, rev string) string {
+	out, err := Run(dir, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	if err != nil {
+		return ""
+	}
+	return out
+}
+
+// BranchRef returns the ref that best stands for a shared branch: the
+// remote-tracking branch when there is one, since that is what the team sees,
+// otherwise the local branch. It returns "" when neither exists.
+func BranchRef(dir, branch string) string {
+	for _, ref := range []string{"refs/remotes/origin/" + branch, "refs/heads/" + branch} {
+		if Resolve(dir, ref) != "" {
+			return ref
+		}
+	}
+	return ""
+}
+
+// IsAncestor reports whether commit a is reachable from b.
+func IsAncestor(dir, a, b string) bool {
+	return OK(dir, "merge-base", "--is-ancestor", a, b)
+}
+
+// Lines splits output into trimmed non-empty lines.
+func Lines(out string) []string {
+	var res []string
+	for _, l := range strings.Split(out, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			res = append(res, l)
+		}
+	}
+	return res
+}
+
+// RevList runs git rev-list with the given arguments.
+func RevList(dir string, args ...string) []string {
+	out, err := Run(dir, append([]string{"rev-list"}, args...)...)
+	if err != nil {
+		return nil
+	}
+	return Lines(out)
+}
+
+// TrailerCommits lists commits reachable from ref (and not from any of
+// exclude) whose message carries the trailer line "Task: <task>".
+func TrailerCommits(dir, ref, task string, exclude ...string) []string {
+	args := []string{"--grep", "^Task: " + regexpQuote(task) + "$", ref}
+	for _, e := range exclude {
+		if e != "" {
+			args = append(args, "^"+e)
+		}
+	}
+	return RevList(dir, args...)
+}
+
+func regexpQuote(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if strings.ContainsRune(`\.+*?()|[]{}^$`, r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+// TrialMergeChangesNothing reports whether merging tip into ref would leave
+// ref's tree unchanged: the last test for "already there" after a squash or a
+// cherry-pick that dropped the trailer. It needs git 2.38 or newer
+// (merge-tree --write-tree) and reports false when the merge conflicts.
+func TrialMergeChangesNothing(dir, ref, tip string) (bool, error) {
+	out, err := Run(dir, "merge-tree", "--write-tree", ref, tip)
+	if err != nil {
+		// A conflict exits 1 with the tree on the first line; that is a
+		// definite "it would change something".
+		if strings.Contains(err.Error(), "CONFLICT") || out != "" {
+			return false, nil
+		}
+		return false, err
+	}
+	tree := strings.SplitN(out, "\n", 2)[0]
+	refTree := Resolve(dir, ref)
+	if refTree == "" {
+		return false, errors.New("unknown ref " + ref)
+	}
+	want, err := Run(dir, "rev-parse", ref+"^{tree}")
+	if err != nil {
+		return false, err
+	}
+	return tree == want, nil
+}
+
+// MergePoint returns the commit on ref that first brought tip in: the oldest
+// merge commit on the ancestry path from tip to ref, or tip itself when it
+// arrived by fast-forward.
+func MergePoint(dir, tip, ref string) string {
+	merges := RevList(dir, "--ancestry-path", "--merges", "--reverse", tip+".."+ref)
+	for _, m := range merges {
+		// The merge that brought tip in has tip reachable from a parent other
+		// than the first.
+		parents := strings.Fields(mustRun(dir, "rev-list", "--parents", "-n1", m))
+		if len(parents) < 3 {
+			continue
+		}
+		for _, p := range parents[2:] {
+			if IsAncestor(dir, tip, p) {
+				return m
+			}
+		}
+	}
+	return tip
+}
+
+func mustRun(dir string, args ...string) string {
+	out, _ := Run(dir, args...)
+	return out
+}
+
+// RevertedBy finds a commit on ref after sha whose message says it reverts
+// sha and which is not itself reverted. It returns "" when sha still stands.
+func RevertedBy(dir, sha, ref string) string {
+	return revertedBy(dir, sha, ref, 0)
+}
+
+func revertedBy(dir, sha, ref string, depth int) string {
+	if depth > 6 {
+		return ""
+	}
+	out, err := Run(dir, "log", "--format=%H%x1f%B%x1e", "--grep", "This reverts commit "+sha, sha+".."+ref)
+	if err != nil {
+		return ""
+	}
+	// git log lists newest first; the oldest standing revert is the answer,
+	// but any standing revert means reverted.
+	for _, rec := range strings.Split(out, "\x1e") {
+		parts := strings.SplitN(strings.TrimSpace(rec), "\x1f", 2)
+		if len(parts) != 2 || !strings.Contains(parts[1], "This reverts commit "+sha) {
+			continue
+		}
+		if revertedBy(dir, parts[0], ref, depth+1) != "" {
+			continue
+		}
+		// A revert can arrive through a merge of a revert branch; either way
+		// it is on ref because log walked ref.
+		return parts[0]
+	}
+	return ""
+}
+
+// TagsContaining lists tags matching a glob pattern that contain sha.
+func TagsContaining(dir, sha, pattern string) []string {
+	out, err := Run(dir, "tag", "--contains", sha, "--sort=version:refname")
+	if err != nil {
+		return nil
+	}
+	var res []string
+	for _, t := range Lines(out) {
+		if ok, _ := path.Match(pattern, t); ok {
+			res = append(res, t)
+		}
+	}
+	return res
+}
+
+// Fetch fetches origin with tags, pruning deleted branches.
+func Fetch(dir string) error {
+	_, err := Run(dir, "fetch", "--quiet", "--prune", "--tags", "origin")
+	return err
+}
+
+// HasRemote reports whether the repository has a remote named origin.
+func HasOrigin(dir string) bool {
+	out, _ := Run(dir, "remote")
+	for _, r := range Lines(out) {
+		if r == "origin" {
+			return true
+		}
+	}
+	return false
+}
+
+// RemoteURL returns origin's URL or "".
+func RemoteURL(dir string) string {
+	out, _ := Run(dir, "remote", "get-url", "origin")
+	return out
+}
+
+// Branches lists remote branch names (without origin/) and local ones.
+func Branches(dir string) []string {
+	seen := map[string]bool{}
+	var res []string
+	for _, spec := range []string{"refs/remotes/origin", "refs/heads"} {
+		out, _ := Run(dir, "for-each-ref", "--format=%(refname)", spec)
+		for _, r := range Lines(out) {
+			name := strings.TrimPrefix(strings.TrimPrefix(r, "refs/remotes/origin/"), "refs/heads/")
+			if name == "HEAD" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			res = append(res, name)
+		}
+	}
+	return res
+}
+
+// Tags lists every tag.
+func Tags(dir string) []string {
+	out, _ := Run(dir, "tag", "--list")
+	return Lines(out)
+}
+
+// Clean reports whether the working tree has no uncommitted change.
+func Clean(dir string) bool {
+	out, err := Run(dir, "status", "--porcelain")
+	return err == nil && out == ""
+}
+
+// CurrentBranch returns the checked-out branch name or "".
+func CurrentBranch(dir string) string {
+	out, _ := Run(dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+	return out
+}
