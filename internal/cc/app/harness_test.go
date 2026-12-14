@@ -18,8 +18,8 @@ import (
 type fakeForge struct {
 	login    string
 	noLogin  bool
-	requests []map[string]any       // GitHub pull objects
-	runs     map[string][]fakeRun   // branch -> runs newest first
+	requests []map[string]any     // GitHub pull objects
+	runs     map[string][]fakeRun // branch -> runs newest first
 	calls    int
 }
 
@@ -270,7 +270,9 @@ func (w *world) fetchRepo() { git(w.t, w.repo, "fetch", "--quiet", "--prune", "o
 
 type cellView struct {
 	Unit, Env, State, Running, Job, Evidence string
-	Stale                                    *struct{ Added int `json:"commits_added"` } `json:"confirmed_earlier"`
+	Stale                                    *struct {
+		Added int `json:"commits_added"`
+	} `json:"confirmed_earlier"`
 }
 
 // state returns the state of the only unit (or the named one) in env.

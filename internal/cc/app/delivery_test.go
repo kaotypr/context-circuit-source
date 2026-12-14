@@ -51,7 +51,8 @@ func TestProductionGateFollowsConfirmation(t *testing.T) {
 	}
 	s := w.state("maya/gate", "staging", "")
 	if s.Stale == nil || s.Stale.Added != 1 {
-		d, _ := os.ReadFile(w.ws + "/tasks/maya/gate/log.md"); t.Fatalf("stale confirmation: %+v %+v\n%s", s, s.Stale, d)
+		d, _ := os.ReadFile(w.ws + "/tasks/maya/gate/log.md")
+		t.Fatalf("stale confirmation: %+v %+v\n%s", s, s.Stale, d)
 	}
 	// Redeliver, deploy, confirm again: production opens again.
 	m := w.merge("cc/maya/gate", "staging", "merge")

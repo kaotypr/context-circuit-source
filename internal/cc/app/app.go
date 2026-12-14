@@ -323,3 +323,15 @@ func keys[V any](m map[string]V) []string {
 	sort.Strings(res)
 	return res
 }
+
+// Handles reports whether args name a v3 command. Anything else is still
+// served by the 2.6 command line until its group is ported.
+func Handles(args []string) bool {
+	c := &ctx{}
+	args = c.globals(args)
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
+		return true
+	}
+	cmd, _ := find(args)
+	return cmd != nil
+}
