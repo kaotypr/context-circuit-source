@@ -2,3 +2,6 @@
 # checkout must not convert them: sh fails on a CRLF launcher.
 product/launcher/cli.sh text eol=lf
 product/launcher/cli.ps1 text eol=crlf
+# The v3 seed is embedded byte for byte; skill front matter is parsed as LF.
+product/v3/** text eol=lf
+product/v3/launcher/cli.ps1 text eol=crlf

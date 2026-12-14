@@ -11,7 +11,9 @@ import (
 //go:embed product/v3 scripts/release-manifest-v3.txt
 var v3 embed.FS
 
-var skillHead = regexp.MustCompile(`(?s)^---\nname: ([^\n]+)\ndescription: ([^\n]+)\n---\n`)
+// skillHead accepts LF or CRLF, so a checkout that converted line endings
+// still yields the skill's name and description.
+var skillHead = regexp.MustCompile(`^---\r?\nname: ([^\r\n]+)\r?\ndescription: ([^\r\n]+)\r?\n---\r?\n`)
 
 // V3Files resolves the v3 blank workspace from its manifest, adding a
 // pointer to each skill for every host that discovers skills by folder.
