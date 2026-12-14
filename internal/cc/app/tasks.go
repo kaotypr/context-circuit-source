@@ -37,10 +37,6 @@ func init() {
 	)
 }
 
-func taskFlag(c *ctx, name string) (*flagSetWithTask, error) { return nil, nil }
-
-type flagSetWithTask struct{}
-
 func (c *ctx) loadTask(name string) (*ws.Task, error) {
 	if name == "" {
 		return nil, usage("--task is required: every call in a conversation carries its task")
@@ -1046,8 +1042,8 @@ func taskTips(c *ctx, t *ws.Task) map[string]string {
 		if dir == "" {
 			continue
 		}
-		if ref := gitx.BranchRef(dir, t.Name.Branch()); ref != "" {
-			tips[u.String()] = gitx.Resolve(dir, ref)
+		if tip := gitx.BranchTip(dir, t.Name.Branch()); tip != "" {
+			tips[u.String()] = tip
 		}
 	}
 	return tips

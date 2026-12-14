@@ -270,3 +270,20 @@ func CurrentBranch(dir string) string {
 	out, _ := Run(dir, "symbolic-ref", "--quiet", "--short", "HEAD")
 	return out
 }
+
+// BranchTip returns the newest tip of a branch: the local branch when it is
+// ahead of origin's (work not pushed yet), otherwise origin's. "" when the
+// branch exists nowhere.
+func BranchTip(dir, branch string) string {
+	local := Resolve(dir, "refs/heads/"+branch)
+	remote := Resolve(dir, "refs/remotes/origin/"+branch)
+	switch {
+	case local == "":
+		return remote
+	case remote == "":
+		return local
+	case IsAncestor(dir, local, remote):
+		return remote
+	}
+	return local
+}

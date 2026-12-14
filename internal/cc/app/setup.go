@@ -76,8 +76,6 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 	if err := w.SaveConfig(); err != nil {
 		return nil, err
 	}
-	yes := false
-	_ = yes
 	if err := w.SaveMember(ws.Member{ID: *member, Name: *memberName, Roles: roles}); err != nil {
 		return nil, err
 	}
@@ -199,12 +197,6 @@ func workspaceForges(c *ctx) []forge.Project {
 	}
 	return res
 }
-
-func memberFlags(c *ctx, name string) (*memberInput, error) {
-	return nil, nil
-}
-
-type memberInput struct{}
 
 func memberAdd(c *ctx, args []string) (*Result, error) { return memberWrite(c, args, true) }
 func memberSet(c *ctx, args []string) (*Result, error) { return memberWrite(c, args, false) }

@@ -414,7 +414,6 @@ func taskConfirm(c *ctx, args []string) (*Result, error) {
 	}
 	r := &Result{Data: tips}
 	r.Say("Recorded: confirmed in %s, for these exact commits.", env.Name)
-	prod, _ := c.w.Config.Env(ws.Production)
 	if env.Name != ws.Production {
 		r.Say("Checked in %s. It only goes to production if someone asks.", env.Name)
 		opts := []Option{{Label: "Keep it in " + env.Name + " for now"}}
@@ -426,7 +425,6 @@ func taskConfirm(c *ctx, args []string) (*Result, error) {
 		}
 		opts = append(opts, Option{Label: "Cancel it and take it out of " + env.Name, Covers: "task cancel"})
 		r.Next = &Next{Offer: "What next?", Options: opts, Suggested: 0, Why: "production is never the automatic next step"}
-		_ = prod
 	} else {
 		r.Next = &Next{Offer: "Close the task?", Options: []Option{{Label: "Yes", Covers: "task close"}, {Label: "Not yet"}}}
 	}

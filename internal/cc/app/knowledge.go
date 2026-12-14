@@ -101,6 +101,9 @@ func envChanges(c *ctx, env string, rd *where.Reader) []Change {
 		for _, e := range a.Envs {
 			if e.Env == env && present(e) {
 				state = e.State + " in " + env
+				if env == ws.Production {
+					state += ", not yet folded"
+				}
 			}
 			if e.Env == ws.Production && present(e) && state == "" {
 				state = e.State + " in production, not yet folded"

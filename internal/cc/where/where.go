@@ -422,12 +422,7 @@ func (r *Reader) confirmation(t *ws.Task, c *Cell, env, dir string) {
 	c.Stale = &Stale{By: ev.By, At: ev.At, Added: added}
 }
 
-func resolveTip(dir, branch string) string {
-	if ref := gitx.BranchRef(dir, branch); ref != "" {
-		return gitx.Resolve(dir, ref)
-	}
-	return ""
-}
+func resolveTip(dir, branch string) string { return gitx.BranchTip(dir, branch) }
 
 func short(sha string) string {
 	if len(sha) > 8 {
