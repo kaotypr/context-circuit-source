@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	assets "github.com/kaotypr/context-circuit-source"
 	"github.com/kaotypr/context-circuit-source/internal/cc/gitx"
 	"github.com/kaotypr/context-circuit-source/internal/cc/ws"
 )
@@ -166,8 +167,29 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 	}
 	m.writes["workspace.yaml"] = data
 	m.say("workspace.yaml: schema 3 to 4, with production only; each repository's default branch is its production branch")
-	m.writes[".cc/CLI_VERSION"] = []byte("3.0.0\n")
-	m.writes[".context-circuit/CLI_VERSION"] = []byte("3.0.0\n")
+	v3files, err := assets.V3Files()
+	if err != nil {
+		return nil, err
+	}
+	old26, err := assets.Files()
+	if err != nil {
+		return nil, err
+	}
+	for p := range old26 {
+		if _, keep := v3files[p]; keep || p == "workspace.yaml" || p == "members.yaml" || p == ".gitignore" || strings.HasPrefix(p, "context/") || strings.HasPrefix(p, "intent/") || strings.HasPrefix(p, "plans/") || strings.HasPrefix(p, "sources/") {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, p)); err == nil {
+			m.removes = append(m.removes, p)
+		}
+	}
+	for p, b := range v3files {
+		if p == "workspace.yaml" || p == ".gitignore" {
+			continue
+		}
+		m.writes[p] = b
+	}
+	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .cc/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")
 	m.say("the CLI pin moves to 3.0.0 (a 2.6 CLI then refuses this workspace and names 3.0.0 to install)")
 
 	// Members.
@@ -517,7 +539,7 @@ func (m *migration) apply(root string, isRepo bool) error {
 			return err
 		}
 	}
-	for _, d := range []string{"context", "intent", "plans"} {
+	for _, d := range []string{"context", "intent", "plans", ".claude/skills", ".agents/skills", ".cursor/skills", ".context-circuit"} {
 		removeEmptyDirs(filepath.Join(root, d))
 	}
 	// Machine-local files move under .local/.

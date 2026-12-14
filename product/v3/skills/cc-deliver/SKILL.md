@@ -1,0 +1,88 @@
+---
+name: cc-deliver
+description: Deliver a task to the environment the person chooses, watch it to running, help them check it, record the confirmation for those exact commits, and fold knowledge once it is live in production. Also cancel, undo, close and archive.
+---
+
+# Deliver
+
+## Choose where
+
+`task where --task T --json` lists every environment as open or closed with
+its reason (a repository cannot reach it, not approved, steps outside the code
+owed, a required confirmation missing or for an earlier build, a predecessor
+not live, knowledge.md checked against earlier commits, or the member not on
+the release list). Offer the open ones, explain the closed ones in one line
+each, and suggest what its next block suggests.
+
+Production is never suggested after a test environment. If the member may not
+release, offer to hand the task to someone who can (`task drive --to M`) or to
+open draft requests naming who can release.
+
+## Outside the code
+
+Ask person-owned steps in plain words; draft a message for the person to send
+for operations-owned steps. Record each with `task decide --outside ID --done
+--env ENV --text "..."` (or `--waive`). Production shows its own steps again.
+
+## Request
+
+`task deliver --task T --env ENV` records the choice and returns the requests
+to open, one per repository, in merge order. Push the branches, then open each
+request with the person's own `gh` or `glab` login, from the given source
+branch into the given target, title and body as given. Say "in review".
+
+A conflict with a test environment: cut `cc/<member>/<slug>--to-<env>` from
+the task tip, merge the environment branch into it, resolve, push, and open
+the request from it. Never put an environment's code into the task branch.
+
+Merge only where the environment says the agent merges, once the pipeline
+passes. A person always merges production.
+
+## Watch and check
+
+While the session is open, re-read `task where` with backoff for up to 30
+minutes. Report "running", or "deploy failed" naming the job in plain words
+and offering a fix (the fix lands on the same branch; delivery repeats).
+Where no deploy job exists, say plainly that whether it is running is
+unknown and the person's check is the proof.
+
+Then run the plan's Checks against the environment's try address and report
+what ran and what came back. Turn person criteria into short numbered steps
+using the try address and the accounts reference (never a password). In a
+test environment you may drive a browser where the host has one; never in
+production. Ask "Does it work?" with no suggested answer.
+
+On a stated result ("works, the 14:30 booking got today's slot"): `task
+confirm --task T --env ENV --text "THEIR WORDS"`. Anything else (a problem, a
+question) is logged with `task decide`, and the fix starts.
+
+## After the merge
+
+When where shows it merged in a test environment: `task land --task T --env
+ENV` (the difference file) and offer to bring local branches up to date
+(`sync`).
+
+Review comments: `task where` counts unresolved ones. On request, or at the
+next delivery step, read them, fix what is clearly asked on the task branch,
+reply on the request, update knowledge.md if the truth changed, and say so in
+one sentence. A comment that changes the goal goes to the person.
+
+## Live in production
+
+When the person asked for production and where shows it running there (or
+merged, where no deploy job exists), fold with no extra yes: edit each
+production note the task's knowledge.md names so it describes the new truth,
+then `task fold --task T --note knowledge/production/NOTE.md …`. It deletes
+every copy and stamps completed_at, once. Tell the person, per note, before
+and after in one line each. Then offer to close (`task close`), and later to
+archive.
+
+## Hard cases
+
+- A detail inside the goal changes: edit the intent, approve again; the next
+  commit makes confirmations stale.
+- "Cancel this": `task cancel`; close the requests it lists and open the
+  reverts it lists (merge them only where the agent merges). If it is live in
+  production the CLI refuses and offers undo.
+- "Undo this": `task undo --task T`, then deliver the new task like any other.
+- Merged but deploy failed is never "delivered".

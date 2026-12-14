@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	assets "github.com/kaotypr/context-circuit-source"
 	"github.com/kaotypr/context-circuit-source/internal/cc/forge"
 	"github.com/kaotypr/context-circuit-source/internal/cc/gitx"
 	"github.com/kaotypr/context-circuit-source/internal/cc/ws"
@@ -78,6 +79,25 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 	}
 	if err := w.SaveMember(ws.Member{ID: *member, Name: *memberName, Roles: roles}); err != nil {
 		return nil, err
+	}
+	tmpl, err := assets.V3Files()
+	if err != nil {
+		return nil, err
+	}
+	for path, body := range tmpl {
+		if path == "workspace.yaml" {
+			continue
+		}
+		full := filepath.Join(root, path)
+		if _, err := os.Stat(full); err == nil {
+			continue
+		}
+		if err := ws.WriteFile(full, body); err != nil {
+			return nil, err
+		}
+		if strings.HasSuffix(path, "/cli") || strings.HasSuffix(path, ".sh") {
+			_ = os.Chmod(full, 0o755)
+		}
 	}
 	for path, body := range seedFiles() {
 		full := filepath.Join(root, path)

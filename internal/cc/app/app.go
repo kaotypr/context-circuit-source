@@ -335,3 +335,6 @@ func Handles(args []string) bool {
 	cmd, _ := find(args)
 	return cmd != nil
 }
+
+// ParseConfigBytes validates a workspace.yaml, for template checks.
+func ParseConfigBytes(b []byte) (any, error) { return ws.ParseConfig(b) }
