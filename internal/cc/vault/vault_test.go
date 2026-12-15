@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +57,8 @@ func TestSealOpensOnlyForRecipients(t *testing.T) {
 	if err != nil || created || again.String() != a.String() {
 		t.Fatal("the key was not reused")
 	}
-	if st, _ := os.Stat(filepath.Join(dir, "a.key")); st.Mode().Perm() != 0o600 {
+	// Windows keeps no Unix permission bits, so only check the mode elsewhere.
+	if st, _ := os.Stat(filepath.Join(dir, "a.key")); runtime.GOOS != "windows" && st.Mode().Perm() != 0o600 {
 		t.Fatalf("key file mode %v", st.Mode().Perm())
 	}
 	b, _, _ := EnsureIdentity(filepath.Join(dir, "b.key"))
