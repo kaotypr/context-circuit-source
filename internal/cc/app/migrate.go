@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -109,6 +110,18 @@ func migrate(c *ctx, args []string) (*Result, error) {
 			r.Say("  %s", s)
 		}
 	}
+	if len(plan.unconfirmed) > 0 {
+		r.Say("These notes keep their reviewed date, because the repository they describe is not cloned under repositories/ to find the production commit at that date; the next fold or knowledge check replaces it:")
+		for _, s := range plan.unconfirmed {
+			r.Say("  %s", s)
+		}
+	}
+	if len(plan.review) > 0 {
+		r.Say("Files to review: they are not part of the template and still mention intent/, plans/, context/ or .context-circuit/; migrate leaves them as they are:")
+		for _, s := range plan.review {
+			r.Say("  %s", s)
+		}
+	}
 	if !*confirm {
 		r.Next = &Next{Offer: "Make this one commit on its own branch, for the team to review and merge as one workspace request?",
 			Options: []Option{{Label: "Yes", Covers: "migrate --confirm: a branch cc-migrate-3.0.0 with one commit"}, {Label: "Not now"}},
@@ -135,16 +148,19 @@ func migrate(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	r.Say("Done: one commit on branch cc-migrate-3.0.0. Open a workspace request for the team to review; rollback is reverting that commit and reinstalling 2.6.")
+	r.Say("After it is merged, everyone pulls and runs join MEMBER once on each machine: 3.0 keeps who you are in .local/, which a pull does not bring.")
 	r.Next = &Next{Offer: "Add a test environment now, and turn on the production gate?", Options: []Option{{Label: "Yes", Covers: "env add, then env set production --after"}, {Label: "Later"}}}
 	return r, nil
 }
 
 type migration struct {
-	steps   []Step
-	suspect []string
-	moves   [][2]string // git mv from, to
-	writes  map[string][]byte
-	removes []string
+	steps       []Step
+	suspect     []string
+	unconfirmed []string    // notes whose reviewed date found no production commit
+	review      []string    // files outside the template that mention 2.6 paths
+	moves       [][2]string // git mv from, to
+	writes      map[string][]byte
+	removes     []string
 }
 
 func (m *migration) say(format string, a ...any) {
@@ -190,7 +206,26 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		m.writes[p] = b
 	}
 	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .cc/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")
-	m.say("the CLI pin moves to 3.0.0 (a 2.6 CLI then refuses this workspace and names 3.0.0 to install)")
+	m.say("the CLI pin moves to 3.0.0 in .cc/CLI_VERSION; .context-circuit/CLI_VERSION stays on purpose with the same pin, so a 2.6 CLI refuses this workspace and names 3.0.0 to install")
+	if b, err := os.ReadFile(filepath.Join(root, ".claude", "settings.json")); err == nil {
+		merged, err := mergeClaudeSettings(b, v3files[".claude/settings.json"])
+		if err != nil {
+			return nil, fmt.Errorf(".claude/settings.json: %w", err)
+		}
+		m.writes[".claude/settings.json"] = merged
+		m.say(".claude/settings.json: the .context-circuit/cli permissions become .cc/cli; the workspace's own entries are kept")
+	}
+	if b, err := os.ReadFile(filepath.Join(root, ".tembiter", "config.json")); err == nil {
+		version := "v" + strings.TrimSpace(string(v3files[".cc/VERSION"]))
+		out, from, err := setTembiterVersion(b, version)
+		if err != nil {
+			return nil, fmt.Errorf(".tembiter/config.json: %w", err)
+		}
+		if out != nil {
+			m.writes[".tembiter/config.json"] = out
+			m.say(".tembiter/config.json: template version %s to %s, so the next template sync starts from 3.0; other keys are kept", from, version)
+		}
+	}
 
 	// Members.
 	var roster struct {
@@ -263,6 +298,7 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 						head["confirmed"] = conf
 					} else {
 						head["reviewed"] = e.reviewed
+						m.unconfirmed = append(m.unconfirmed, dest+" (reviewed "+e.reviewed+")")
 					}
 				}
 				out, _ := ws.Encode(head, doc.Body)
@@ -299,7 +335,7 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 			plansOf[r.Intent] = append(plansOf[r.Intent], r)
 		}
 	}
-	tasks := 0
+	tasks, done := 0, 0
 	makeTask := func(lead *v2Record, plans []*v2Record, carried bool) {
 		owner := lead.CreatedBy
 		if owner == "" {
@@ -310,11 +346,28 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		}
 		n := ws.TaskName{Member: owner, Slug: lead.slug}
 		dir := "tasks/"
-		archived := lead.archived || lead.CompletedAt != ""
-		for _, p := range plans {
-			if p.CompletedAt == "" && !p.archived {
-				archived = false
+		// 2.6 records completion on plans (completed_at); an intent is done
+		// when every plan it has is done, and an intent with no plans only
+		// by its own completed_at or archive folder.
+		completedAt := lead.CompletedAt
+		archived := lead.archived || completedAt != ""
+		if len(plans) > 0 {
+			allDone := true
+			for _, p := range plans {
+				if p.CompletedAt == "" && !p.archived {
+					allDone = false
+				}
+				if p.CompletedAt > completedAt {
+					completedAt = p.CompletedAt
+				}
 			}
+			archived = allDone
+			if !allDone {
+				completedAt = ""
+			}
+		}
+		if archived {
+			done++
 		}
 		if archived {
 			dir += "_archive/"
@@ -362,9 +415,9 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 			b, _ := ws.Encode(pl, pbody.String())
 			m.writes[dir+"/plan.md"] = b
 		}
-		lg := ws.Log{Task: n.String(), Driver: owner, CompletedAt: lead.CompletedAt, Events: []ws.Event{{Kind: "migrated", At: lead.CreatedAt, Text: "carried over from 2.6 as " + strings.Join(aliases, ", ")}}}
+		lg := ws.Log{Task: n.String(), Driver: owner, CompletedAt: completedAt, Events: []ws.Event{{Kind: "migrated", At: lead.CreatedAt, Text: "carried over from 2.6 as " + strings.Join(aliases, ", ")}}}
 		if archived {
-			lg.Events = append(lg.Events, ws.Event{Kind: "closed", At: lead.CompletedAt})
+			lg.Events = append(lg.Events, ws.Event{Kind: "closed", At: completedAt, Text: "completed in Context Circuit 2.6"})
 		}
 		b, _ = ws.Encode(lg, "# Log\n\n- carried over from Context Circuit 2.6\n")
 		m.writes[dir+"/log.md"] = b
@@ -386,6 +439,9 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 	}
 	if tasks > 0 {
 		m.say("%d intent(s) and their plans become tasks under tasks/<author>/<slug>/; each plan becomes a part, its dependencies become needs, and old IDs stay as aliases", tasks)
+		if done > 0 {
+			m.say("%d of them were completed in 2.6 and become closed tasks under tasks/_archive/, with their completion time in the log", done)
+		}
 	}
 	for _, p := range []string{".context-circuit/ids", "intent/README.md", "plans/README.md"} {
 		if _, err := os.Stat(filepath.Join(root, p)); err == nil {
@@ -394,7 +450,130 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 	}
 	m.say(".context-circuit/ids is removed; member.local.yaml and repositories.local.yaml move to .local/ on each machine")
 	m.say("in-flight cc/<plan>/<repo> branches stay where they are and are recorded on their part")
+	m.review = filesToReview(root, m, v3files)
 	return m, nil
+}
+
+// oldPathMention matches a mention of a 2.6 workspace path.
+var oldPathMention = regexp.MustCompile(`(^|[^A-Za-z0-9_./-])(intent/|plans/|context/|\.context-circuit/)`)
+
+// filesToReview lists the workspace's own files, outside the template and the
+// records migrate moves, that still mention a 2.6 path.
+func filesToReview(root string, m *migration, v3files map[string][]byte) []string {
+	skip := map[string]bool{}
+	for _, p := range m.removes {
+		skip[p] = true
+	}
+	for _, mv := range m.moves {
+		skip[mv[0]] = true
+	}
+	for p := range m.writes {
+		skip[p] = true
+	}
+	var paths []string
+	if gitx.IsRepo(root) {
+		out, _ := gitx.Run(root, "ls-files")
+		paths = strings.Split(out, "\n")
+	}
+	var res []string
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" || skip[p] || v3files[p] != nil {
+			continue
+		}
+		if strings.HasPrefix(p, "context/") || strings.HasPrefix(p, "intent/") || strings.HasPrefix(p, "plans/") || strings.HasPrefix(p, ".context-circuit/") || strings.HasPrefix(p, ".tembiter/") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(root, p))
+		if err != nil || len(b) > 1<<20 || bytes.IndexByte(b, 0) >= 0 {
+			continue
+		}
+		if oldPathMention.Match(b) {
+			res = append(res, p)
+		}
+	}
+	sort.Strings(res)
+	return res
+}
+
+// mergeClaudeSettings moves the workspace's Claude Code settings to the 3.0
+// launcher: each .context-circuit/cli permission becomes .cc/cli, the
+// template's entries are added, and every other entry and key is kept.
+func mergeClaudeSettings(current, template []byte) ([]byte, error) {
+	var cur, tmpl map[string]any
+	if err := json.Unmarshal(current, &cur); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(template, &tmpl); err != nil {
+		return nil, err
+	}
+	if cur == nil {
+		cur = map[string]any{}
+	}
+	perms, _ := cur["permissions"].(map[string]any)
+	if perms == nil {
+		perms = map[string]any{}
+		cur["permissions"] = perms
+	}
+	var allow []any
+	seen := map[string]bool{}
+	add := func(v any) {
+		if s, ok := v.(string); ok {
+			s = strings.ReplaceAll(s, ".context-circuit/cli", ".cc/cli")
+			if seen[s] {
+				return
+			}
+			seen[s] = true
+			v = s
+		}
+		allow = append(allow, v)
+	}
+	if list, ok := perms["allow"].([]any); ok {
+		for _, v := range list {
+			add(v)
+		}
+	}
+	if tp, ok := tmpl["permissions"].(map[string]any); ok {
+		if list, ok := tp["allow"].([]any); ok {
+			for _, v := range list {
+				add(v)
+			}
+		}
+	}
+	perms["allow"] = allow
+	out, err := json.MarshalIndent(cur, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(out, '\n'), nil
+}
+
+var tembiterVersion = regexp.MustCompile(`("version"\s*:\s*)"([^"]*)"`)
+
+// setTembiterVersion points a tembiter project file at the new template
+// version, changing only that value. It returns nil when nothing changes.
+func setTembiterVersion(data []byte, version string) ([]byte, string, error) {
+	var cfg struct {
+		Template *struct {
+			Version string `json:"version"`
+		} `json:"template"`
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return nil, "", err
+	}
+	if cfg.Template == nil || cfg.Template.Version == "" || cfg.Template.Version == version {
+		return nil, "", nil
+	}
+	from := cfg.Template.Version
+	at := bytes.Index(data, []byte(`"template"`))
+	loc := tembiterVersion.FindSubmatchIndex(data[at:])
+	if loc == nil {
+		return nil, "", errors.New("no template version to update")
+	}
+	out := append([]byte{}, data[:at+loc[4]]...)
+	out = append(out, version...)
+	out = append(out, data[at+loc[5]:]...)
+	return out, from, nil
 }
 
 type catalogEntry struct {

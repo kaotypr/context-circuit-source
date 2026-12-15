@@ -87,3 +87,87 @@ func TestMigrateFrom26(t *testing.T) {
 		t.Fatalf("%s", alone)
 	}
 }
+
+// TestMigrateRealShape uses the record shape 2.6 writes: the intent has only
+// approved_at and each plan carries completed_at. It also covers a fresh clone
+// (no member.local.yaml), the tembiter file, Claude settings and files to
+// review.
+func TestMigrateRealShape(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	for k, v := range map[string]string{"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"} {
+		t.Setenv(k, v)
+	}
+	files := map[string]string{
+		"workspace.yaml":                    "version: 3\nname: form\npurpose: Form\nrepositories:\n  form:\n    url: git@github.com:acme/form.git\n    default_branch: main\nrelationships: []\n",
+		"members.yaml":                      "members:\n  kao:\n    name: Kao\n    band: 1\n",
+		".context-circuit/CLI_VERSION":      "2.6.0-sicepat.1\n",
+		".tembiter/config.json":             "{\n  \"formatVersion\": 1,\n  \"kind\": \"project\",\n  \"template\": {\n    \"identity\": \"git@example.com:platform/context-circuit.git\",\n    \"version\": \"v2.6.0-sicepat.1\"\n  },\n  \"extra\": true\n}\n",
+		".claude/settings.json":             "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(sh .context-circuit/cli:*)\",\n      \"Bash(npm test:*)\"\n    ]\n  },\n  \"model\": \"x\"\n}\n",
+		"README.md":                         "# Form\n\n| `intent/` | Goals |\n",
+		"context/INDEX.md":                  "# Index\n\n- [Admin](admin.md) {form} — what admin controls · admin · reviewed 2026-11-17\n",
+		"context/admin.md":                  "# Admin\n",
+		"intent/i100-optional-code.md":      "---\nid: i100\ncreated_by: kao\ncreated_at: 2026-09-16T17:26:42Z\napproved_at: 2026-09-16T17:27:24Z\nplans:\n- p1000\n---\n# Optional code\n",
+		"plans/p1000-optional-code.md":      "---\nid: p1000\ncreated_by: kao\ncreated_at: 2026-09-16T17:27:39Z\nintent: i100\nrepositories:\n- form\ncompleted_at: 2026-09-16T17:32:26Z\n---\n# Optional code\n",
+		"intent/i101-open-work.md":          "---\nid: i101\ncreated_by: kao\ncreated_at: 2026-09-20T00:00:00Z\napproved_at: 2026-09-20T00:01:00Z\n---\n# Open work\n",
+		"plans/p1001-open-work.md":          "---\nid: p1001\ncreated_by: kao\ncreated_at: 2026-09-20T00:02:00Z\nintent: i101\nrepositories:\n- form\n---\n# Open work\n",
+		"plans/p1002-open-work-part-two.md": "---\nid: p1002\ncreated_by: kao\ncreated_at: 2026-09-20T00:03:00Z\nintent: i101\nrepositories:\n- form\ncompleted_at: 2026-09-21T00:00:00Z\n---\n# Part two\n",
+	}
+	for p, body := range files {
+		os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
+		os.WriteFile(filepath.Join(dir, p), []byte(body), 0o644)
+	}
+	git(t, dir, "init", "--quiet", "-b", "main")
+	git(t, dir, "add", "-A")
+	git(t, dir, "commit", "--quiet", "-m", "2.6")
+	run := func(args ...string) string {
+		var out, errb bytes.Buffer
+		if code := Run(context.Background(), args, &Env{Dir: dir, Out: &out, Err: &errb, Now: time.Now, ForgeExec: (&fakeForge{}).exec}); code != 0 {
+			t.Fatalf("%v: %s%s", args, out.String(), errb.String())
+		}
+		return out.String()
+	}
+	out := run("migrate", "--confirm")
+	for _, want := range []string{"1 of them were completed in 2.6", "Files to review", "  README.md", "knowledge/production/admin.md (reviewed 2026-11-17)",
+		"template version v2.6.0-sicepat.1 to v3.0.0", ".context-circuit/CLI_VERSION stays on purpose", "runs join MEMBER"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("migrate output lacks %q:\n%s", want, out)
+		}
+	}
+	lg, err := os.ReadFile(filepath.Join(dir, "tasks/_archive/kao/optional-code/log.md"))
+	if err != nil {
+		t.Fatal("a plan completed in 2.6 must become a closed task under tasks/_archive/")
+	}
+	if !strings.Contains(string(lg), "2026-09-16T17:32:26Z") {
+		t.Errorf("completion time carried over:\n%s", lg)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "tasks/kao/open-work/intent.md")); err != nil {
+		t.Error("an intent with an unfinished plan stays open")
+	}
+	tb, _ := os.ReadFile(filepath.Join(dir, ".tembiter/config.json"))
+	if !strings.Contains(string(tb), `"version": "v3.0.0"`) || !strings.Contains(string(tb), `"extra": true`) || !strings.Contains(string(tb), "platform/context-circuit.git") {
+		t.Errorf("tembiter file:\n%s", tb)
+	}
+	cs, _ := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
+	for _, want := range []string{"Bash(sh .cc/cli:*)", "Bash(npm test:*)", ".cc/cli.ps1", `"model": "x"`} {
+		if !strings.Contains(string(cs), want) {
+			t.Errorf("settings lack %q:\n%s", want, cs)
+		}
+	}
+	if strings.Contains(string(cs), ".context-circuit/cli") {
+		t.Errorf("settings keep the 2.6 launcher:\n%s", cs)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, ".context-circuit/CLI_VERSION")); strings.TrimSpace(string(b)) != "3.0.0" {
+		t.Errorf("the 2.x pin file stays, pinned to 3.0.0: %q", b)
+	}
+	// A fresh clone has no member on this machine.
+	for _, args := range [][]string{{"status"}, {"task", "list"}, {"check"}} {
+		o := run(args...)
+		if !strings.Contains(o, noMemberLine) || strings.Contains(o, "you are .") || !strings.Contains(o, "join kao") || strings.Contains(o, "suggested: 2") {
+			t.Errorf("%v without a member:\n%s", args, o)
+		}
+	}
+	if o := run("status"); !strings.Contains(o, "kao/open-work") || strings.Contains(o, "optional-code") {
+		t.Errorf("status lists the open task only:\n%s", o)
+	}
+}

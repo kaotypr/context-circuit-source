@@ -732,3 +732,32 @@ func repoList(c *ctx, args []string) (*Result, error) {
 	}
 	return r, nil
 }
+
+// noMemberLine is said wherever a command needs to know who is asking and this
+// machine has not joined yet, as on a fresh clone.
+const noMemberLine = "No member is set on this machine: run join MEMBER"
+
+// noMember reports whether this machine has no member, and if so says so and
+// offers join for each member file.
+func noMember(c *ctx, r *Result) bool {
+	if c.w.Local.Member != "" {
+		return false
+	}
+	r.Say("%s", noMemberLine)
+	r.Next = joinNext(c)
+	return true
+}
+
+// joinNext offers join for each member file.
+func joinNext(c *ctx) *Next {
+	ms, _ := c.w.Members()
+	n := &Next{Offer: "Which member are you on this machine?", Why: "join saves who you are in .local/, which a fresh clone does not have"}
+	for _, id := range keys(ms) {
+		label := id
+		if ms[id].Name != "" {
+			label = ms[id].Name + " (" + id + ")"
+		}
+		n.Options = append(n.Options, Option{Label: label, Covers: "join " + id})
+	}
+	return n
+}

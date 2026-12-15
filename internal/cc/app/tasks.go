@@ -1056,6 +1056,9 @@ func taskList(c *ctx, args []string) (*Result, error) {
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
+	if r := (&Result{}); !*all && noMember(c, r) {
+		return r, nil
+	}
 	me, _ := c.w.Active()
 	names, err := c.w.ListTasks(*archived)
 	if err != nil {
@@ -1144,7 +1147,7 @@ func status(c *ctx, args []string) (*Result, error) {
 				touches = append(touches, u.String())
 			}
 		}
-		x := row{Task: n.String(), Who: t.Log.Driver, Stage: where.PreStage(c.w, t), Touches: touches, Mine: n.Member == me.ID}
+		x := row{Task: n.String(), Who: t.Log.Driver, Stage: where.PreStage(c.w, t), Touches: touches, Mine: me.ID != "" && n.Member == me.ID}
 		if x.Mine {
 			mine = append(mine, x)
 		} else {
@@ -1152,13 +1155,18 @@ func status(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	r := &Result{Data: append(mine, team...)}
-	r.Say("Workspace %s (schema %d), you are %s.", c.w.Config.Name, c.w.Config.Version, me.ID)
-	r.Say("Your tasks:")
-	if len(mine) == 0 {
-		r.Say("  none open")
-	}
-	for _, x := range mine {
-		r.Say("  %s: %s; touches %s", x.Task, x.Stage, strings.Join(x.Touches, ", "))
+	if me.ID == "" {
+		r.Say("Workspace %s (schema %d).", c.w.Config.Name, c.w.Config.Version)
+		noMember(c, r)
+	} else {
+		r.Say("Workspace %s (schema %d), you are %s.", c.w.Config.Name, c.w.Config.Version, me.ID)
+		r.Say("Your tasks:")
+		if len(mine) == 0 {
+			r.Say("  none open")
+		}
+		for _, x := range mine {
+			r.Say("  %s: %s; touches %s", x.Task, x.Stage, strings.Join(x.Touches, ", "))
+		}
 	}
 	r.Say("The team's:")
 	if len(team) == 0 {

@@ -352,6 +352,9 @@ func check(c *ctx, args []string) (*Result, error) {
 	}
 	findings = append(findings, productionNoteFindings(c)...)
 	findings = append(findings, vaultFindings(c)...)
+	if c.w.Local.Member == "" {
+		findings = append([]Finding{{Kind: "warn", Subject: "this machine", Text: noMemberLine}}, findings...)
+	}
 	r := &Result{Data: findings}
 	if len(findings) == 0 {
 		r.Say("No findings.")
@@ -362,6 +365,9 @@ func check(c *ctx, args []string) (*Result, error) {
 			line += " — " + f.Settle
 		}
 		r.Say("%s", line)
+	}
+	if c.w.Local.Member == "" {
+		r.Next = joinNext(c)
 	}
 	return r, nil
 }

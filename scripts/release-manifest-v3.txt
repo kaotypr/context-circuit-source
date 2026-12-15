@@ -13,6 +13,7 @@ product/v3/launcher/cli.sh .cc/cli
 product/v3/launcher/cli.ps1 .cc/cli.ps1
 product/v3/launcher/install.sh .cc/install.sh
 product/v3/launcher/install.ps1 .cc/install.ps1
+product/v3/host/claude-settings.json .claude/settings.json
 product/v3/CLI_VERSION .cc/CLI_VERSION
 product/v3/CLI_VERSION .context-circuit/CLI_VERSION
 product/v3/VERSION .cc/VERSION

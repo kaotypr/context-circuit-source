@@ -462,6 +462,12 @@ func Stage(w *ws.Workspace, t *ws.Task, a Answer) string {
 // PreStage is the stage before anything is delivered, from files and
 // branches.
 func PreStage(w *ws.Workspace, t *ws.Task) string {
+	switch {
+	case t.Closed():
+		return "closed"
+	case t.Cancelled():
+		return "cancelled"
+	}
 	if t.Intent.Approval == nil {
 		return "waiting for your review"
 	}
