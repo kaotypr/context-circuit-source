@@ -34,7 +34,7 @@ func init() {
 
 func version(c *ctx, args []string) (*Result, error) {
 	r := &Result{Data: map[string]string{"version": c.Version}}
-	r.Say("context-circuit %s", c.Version)
+	r.Say("%s", c.Version)
 	return r, nil
 }
 
