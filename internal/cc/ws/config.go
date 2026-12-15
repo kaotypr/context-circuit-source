@@ -41,6 +41,9 @@ type Config struct {
 	ReleaseToProduction []string `yaml:"release_to_production,omitempty" json:"release_to_production,omitempty"`
 	// SizeLimit changes when the agent suggests plan only.
 	SizeLimit *SizeLimit `yaml:"size_limit,omitempty" json:"size_limit,omitempty"`
+	// PlanApproval required makes each plan wait for its own approval before
+	// it starts. Default: the intent's approval is enough.
+	PlanApproval string `yaml:"plan_approval,omitempty" json:"plan_approval,omitempty"`
 	// FixRounds lowers the number of fix rounds on one failing check.
 	FixRounds int `yaml:"fix_rounds,omitempty" json:"fix_rounds,omitempty"`
 	// KeepWork local keeps task commits on this machine until delivery.
@@ -479,6 +482,9 @@ func (c *Config) Validate() []string {
 				p = append(p, fmt.Sprintf("%s has no production branch", u))
 			}
 		}
+	}
+	if c.PlanApproval != "" && c.PlanApproval != "required" && c.PlanApproval != "optional" {
+		p = append(p, "plan_approval must be required or optional")
 	}
 	if c.KeepWork != "" && c.KeepWork != "local" {
 		p = append(p, "keep_work may only be local")

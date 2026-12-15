@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -12,7 +11,6 @@ import (
 	"time"
 
 	"github.com/goccy/go-yaml"
-	"github.com/kaotypr/context-circuit-source/internal/cc/gitx"
 	"github.com/kaotypr/context-circuit-source/internal/cc/where"
 	"github.com/kaotypr/context-circuit-source/internal/cc/ws"
 )
@@ -23,14 +21,14 @@ func init() {
 		command{name: "task new", usage: "--task MEMBER/SLUG --title TITLE [--builds-on TASK] [--bound-to ENV] [--direct] [--local]", summary: "create the task folder and its intent skeleton (on the person's yes to writing it up)", run: taskNew},
 		command{name: "task show", usage: "--task TASK", summary: "the task's intent, questions, plan and stage, with the review offer", run: taskShow},
 		command{name: "task list", usage: "[--all] [--archived]", summary: "your open tasks, newest first, each with its stage and what it waits on", run: taskList},
-		command{name: "task approve", usage: "--task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share]", summary: "stamp approval in the person's words; refused while a question has no answer", run: taskApprove},
+		command{name: "task approve", usage: "--task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share] | --task TASK --plan PLAN --text WORDS", summary: "stamp approval of the intent, or of one plan, in the person's words; refused while a question has no answer", run: taskApprove},
 		command{name: "task decide", usage: "--task TASK --text WORDS [--outside ID --done|--waive] [--env ENV]", summary: "record a decision, or settle an Outside the code step", run: taskDecide},
-		command{name: "task plan", usage: "--task TASK --spec FILE", summary: "save the plan's parts, needs, paths, Outside the code and Checks; warns of overlaps", run: taskPlan},
-		command{name: "task order", usage: "--task TASK", summary: "the parts as waves or a chain", run: taskOrder},
-		command{name: "task start", usage: "--task TASK [--size-ok]", summary: "cut each part's branch from the fresh start branch and prepare its working copy", run: taskStart},
+		command{name: "task plan", usage: "--task TASK --spec FILE [--remove PLAN ...]", summary: "save one plan file per repository step, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps", run: taskPlan},
+		command{name: "task order", usage: "--task TASK", summary: "the plans in order, with who drives each and its approval", run: taskOrder},
+		command{name: "task start", usage: "--task TASK [--plan PLAN] [--size-ok]", summary: "cut each plan's branch, from the fresh start branch or the earlier plan it builds on, and prepare its working copy; run again for plans that waited", run: taskStart},
 		command{name: "task report", usage: "--task TASK --state progress|ready|stopped --text WORDS", summary: "record progress, ready to deliver, or stopped with a problem", run: taskReport},
 		command{name: "task where", usage: "--task TASK [--env ENV]", summary: "where the task is in every environment, read from Git and the forge", run: taskWhere},
-		command{name: "task drive", usage: "--task TASK [--to MEMBER]", summary: "take over driving a task (or hand it to someone)", run: taskDrive},
+		command{name: "task drive", usage: "--task TASK [--plan PLAN] [--to MEMBER]", summary: "take over driving a task or one plan (or hand it to someone)", run: taskDrive},
 		command{name: "task overlaps", usage: "--task TASK", summary: "other open tasks touching the same repositories and paths", run: taskOverlaps},
 		command{name: "task claim", usage: "--task TASK [--session ID] [--take-over] [--release]", summary: "mark the task busy in this conversation", run: taskClaim},
 		command{name: "task knowledge", usage: "--task TASK", summary: "stamp knowledge.md as checked against the task branch tips now", run: taskKnowledge},
@@ -121,7 +119,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	_ = c.claim(n, false)
-	r := &Result{Data: map[string]string{"task": n.String(), "folder": rel(c, t.Dir), "branch": n.Branch()}}
+	r := &Result{Data: map[string]string{"task": n.String(), "folder": rel(c, t.Dir), "branch": "cc/" + n.String()}}
 	r.Say("Created %s at %s. Write the intent into intent.md (below the front matter), then show it for review.", n, rel(c, t.Dir))
 	if *builds != "" {
 		r.Say("It builds on %s: its branch starts from that task's branch, and production stays closed for it until %s is live.", *builds, *builds)
@@ -161,7 +159,7 @@ func taskShow(c *ctx, args []string) (*Result, error) {
 	}
 	qs := ws.Questions(t.IntentBody)
 	stage := where.PreStage(c.w, t)
-	data := map[string]any{"task": t.Name.String(), "intent": t.Intent, "questions": qs, "stage": stage, "plan": t.Plan}
+	data := map[string]any{"task": t.Name.String(), "intent": t.Intent, "questions": qs, "stage": stage, "plans": t.Plans}
 	r := &Result{Data: data}
 	r.Say("%s: %s", t.Name, t.Intent.Title)
 	r.Say("Stage: %s", stage)
@@ -176,19 +174,17 @@ func taskShow(c *ctx, args []string) (*Result, error) {
 		}
 		r.Say("%s", line)
 	}
-	if t.Plan != nil {
-		for _, p := range t.Plan.Parts {
-			needs := "none"
-			if len(p.Needs) > 0 {
-				needs = strings.Join(p.Needs, ", ")
-			}
-			r.Say("  part %s in %s, needs %s", p.ID, p.Unit, needs)
+	for _, p := range t.Plans {
+		line := "  plan " + planLine(c, t, p)
+		if p.File != "" {
+			line += " (plans/" + p.File + ")"
 		}
+		r.Say("%s", line)
 	}
 	if !t.ApprovalCurrent() {
 		me, _ := c.w.Active()
 		proceed := me.DefaultProceed()
-		if t.Plan != nil {
+		if len(t.Plans) > 0 {
 			if big, why := planSize(c, t); big {
 				proceed = "plan"
 				r.Say("Size: %s, so plan only is suggested.", why)
@@ -199,8 +195,8 @@ func taskShow(c *ctx, args []string) (*Result, error) {
 			share = " and share with the team"
 		}
 		opts := []Option{
-			{Label: "Confirm all suggestions, then plan and do it, saving the work to its own branch online" + share, Covers: "approval, plan.md, commits on the task's own branches pushed online"},
-			{Label: "Confirm all suggestions, plan only" + share, Covers: "approval and plan.md; no code change"},
+			{Label: "Confirm all suggestions, then plan and do it, saving the work to its own branch online" + share, Covers: "approval, the plans, commits on the task's own branches pushed online"},
+			{Label: "Confirm all suggestions, plan only" + share, Covers: "approval and the plans; no code change"},
 			{Label: "Change something first"},
 		}
 		sug := 0
@@ -230,7 +226,7 @@ func containsMissingSuggestion(qs []ws.Question) bool {
 
 // planSize reports when the work is above the size limit, and why.
 func planSize(c *ctx, t *ws.Task) (bool, string) {
-	if t.Plan == nil {
+	if len(t.Plans) == 0 {
 		return false, ""
 	}
 	limit := 3
@@ -238,17 +234,24 @@ func planSize(c *ctx, t *ws.Task) (bool, string) {
 		limit = c.w.Config.SizeLimit.Repositories
 	}
 	var why []string
-	if n := len(t.Plan.Repos()); n > limit {
+	if n := len(t.Repos()); n > limit {
 		why = append(why, fmt.Sprintf("it spans %d repositories", n))
 	}
-	if t.Plan.Migration {
+	if n := len(t.Plans); n > 2*limit {
+		why = append(why, fmt.Sprintf("it has %d plans, so it may be several tasks", n))
+	}
+	migration, operations := false, false
+	for _, p := range t.Plans {
+		migration = migration || p.Migration
+		for _, o := range p.Outside {
+			operations = operations || o.Owner == "operations" || o.Owner == "ops"
+		}
+	}
+	if migration {
 		why = append(why, "it includes a data migration")
 	}
-	for _, o := range t.Plan.Outside {
-		if o.Owner == "operations" || o.Owner == "ops" {
-			why = append(why, "operations owns a step outside the code")
-			break
-		}
+	if operations {
+		why = append(why, "operations owns a step outside the code")
 	}
 	return len(why) > 0, strings.Join(why, ", ")
 }
@@ -260,6 +263,7 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 	proceed := fs.String("proceed", "", "")
 	all := fs.Bool("accept-all", false, "")
 	share := fs.Bool("share", false, "")
+	plan := fs.String("plan", "", "")
 	var accept multi
 	fs.Var(&accept, "accept", "")
 	if err := parse(fs, args); err != nil {
@@ -274,6 +278,9 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 	}
 	if strings.TrimSpace(*text) == "" {
 		return nil, usage("--text is the person's own words of approval")
+	}
+	if *plan != "" {
+		return approvePlan(c, t, *plan, *text)
 	}
 	if *proceed != "plan" && *proceed != "execute" {
 		return nil, usage("--proceed is plan or execute")
@@ -364,8 +371,8 @@ func taskDecide(c *ctx, args []string) (*Result, error) {
 		if *done == *waive {
 			return nil, usage("an Outside the code step is settled with --done or --waive")
 		}
-		if t.Plan == nil || !hasOutside(t.Plan, *outside) {
-			return nil, fmt.Errorf("the plan has no Outside the code step %q", *outside)
+		if !hasOutside(t, *outside) {
+			return nil, fmt.Errorf("no plan has a step outside the code named %q", *outside)
 		}
 		ev.Kind, ev.Item = "outside", *outside
 		ev.State = "done"
@@ -388,204 +395,15 @@ func taskDecide(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
-func hasOutside(p *ws.Plan, id string) bool {
-	for _, o := range p.Outside {
-		if o.ID == id {
-			return true
+func hasOutside(t *ws.Task, id string) bool {
+	for _, p := range t.Plans {
+		for _, o := range p.Outside {
+			if o.ID == id {
+				return true
+			}
 		}
 	}
 	return false
-}
-
-type planSpec struct {
-	Parts     []ws.Part    `yaml:"parts"`
-	Outside   []ws.Outside `yaml:"outside"`
-	Checks    []ws.Check   `yaml:"checks"`
-	Migration bool         `yaml:"migration"`
-}
-
-func taskPlan(c *ctx, args []string) (*Result, error) {
-	fs := c.flags("task plan")
-	task := fs.String("task", "", "")
-	spec := fs.String("spec", "", "")
-	if err := parse(fs, args); err != nil {
-		return nil, err
-	}
-	t, err := c.loadTask(*task)
-	if err != nil {
-		return nil, err
-	}
-	if err := c.writable(t); err != nil {
-		return nil, err
-	}
-	if !t.ApprovalCurrent() {
-		return nil, errors.New("the intent is not approved (or changed since approval); review it with the person first")
-	}
-	if *spec == "" {
-		return nil, usage("--spec names a YAML file with parts, outside, checks and migration")
-	}
-	data, err := os.ReadFile(*spec)
-	if err != nil {
-		return nil, err
-	}
-	var s planSpec
-	if err := yaml.NewDecoder(bytes.NewReader(data), yaml.DisallowUnknownField()).Decode(&s); err != nil {
-		return nil, fmt.Errorf("plan spec: %w", err)
-	}
-	if len(s.Parts) == 0 {
-		return nil, errors.New("a plan needs at least one part")
-	}
-	ids := map[string]bool{}
-	for _, p := range s.Parts {
-		if err := ws.ValidID("part", p.ID); err != nil {
-			return nil, err
-		}
-		if ids[p.ID] {
-			return nil, fmt.Errorf("part %s is named twice", p.ID)
-		}
-		ids[p.ID] = true
-		u := ws.ParseUnit(p.Unit)
-		repo, ok := c.w.Config.Repositories[u.Repo]
-		if !ok {
-			return nil, fmt.Errorf("part %s names unknown repository %q", p.ID, u.Repo)
-		}
-		if u.Service != "" {
-			if _, ok := repo.Services[u.Service]; !ok {
-				return nil, fmt.Errorf("part %s names unknown service %q", p.ID, p.Unit)
-			}
-		} else if len(repo.Services) > 0 {
-			return nil, fmt.Errorf("part %s: %s has services; name one as %s/<service>", p.ID, u.Repo, u.Repo)
-		}
-	}
-	for _, p := range s.Parts {
-		for _, n := range p.Needs {
-			if !ids[n] {
-				return nil, fmt.Errorf("part %s needs unknown part %q", p.ID, n)
-			}
-		}
-	}
-	if _, err := waves(s.Parts); err != nil {
-		return nil, err
-	}
-	for _, o := range s.Outside {
-		if o.ID == "" || o.What == "" || o.Owner == "" {
-			return nil, errors.New("each Outside the code step needs id, what and owner")
-		}
-		for _, e := range o.Envs {
-			if _, ok := c.w.Config.Env(e); !ok {
-				return nil, fmt.Errorf("outside step %s names unknown environment %q", o.ID, e)
-			}
-		}
-	}
-	unlock, err := c.w.Lock()
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	if t.Plan == nil {
-		t.PlanBody = ws.PlanSkeleton(t.Intent.Title)
-	}
-	t.Plan = &ws.Plan{Task: t.Name.String(), Parts: s.Parts, Outside: s.Outside, Checks: s.Checks, Migration: s.Migration}
-	if err := t.SavePlan(); err != nil {
-		return nil, err
-	}
-	if err := t.AddEvent(ws.Event{Kind: "planned", At: c.w.Stamp()}, fmt.Sprintf("plan saved with %d part(s)", len(s.Parts))); err != nil {
-		return nil, err
-	}
-	r := &Result{}
-	w, _ := waves(s.Parts)
-	r.Say("Plan saved: %d part(s). %s", len(s.Parts), shape(w))
-	if big, why := planSize(c, t); big {
-		r.Say("Size: %s. Execution waits for a yes.", why)
-	}
-	ov := overlaps(c, t)
-	r.Data = map[string]any{"waves": w, "overlaps": ov}
-	saveTask(c, r, t, "task: plan "+t.Name.String())
-	if len(ov) > 0 {
-		for _, o := range ov {
-			r.Say("Overlap: %s (%s) also changes %s.", o.Task, o.Who, strings.Join(o.Shared, ", "))
-		}
-		first := ov[0]
-		r.Next = &Next{
-			Offer: fmt.Sprintf("%s also changes the same code. How should these go together?", first.Task),
-			Options: []Option{
-				{Label: "Go ahead, and combine the two at delivery"},
-				{Label: "Wait until theirs reaches the first test environment"},
-				{Label: "Build on theirs", Covers: "a new task whose branch starts from " + first.Task},
-			},
-			Why: "nothing is locked, and delivery resolves the overlap in one place",
-		}
-	} else if t.Intent.Approval != nil && t.Intent.Approval.Proceed == "plan" {
-		r.Next = &Next{Offer: "The plan is ready for review. Start once you are happy with it?", Options: []Option{{Label: "Yes, start", Covers: "commits on the task's own branches, pushed online"}, {Label: "Not yet"}}, Suggested: 1, Why: "you chose plan only"}
-	}
-	return r, nil
-}
-
-// waves groups parts into rounds that can run together.
-func waves(parts []ws.Part) ([][]string, error) {
-	done := map[string]bool{}
-	var res [][]string
-	for len(done) < len(parts) {
-		var wave []string
-		for _, p := range parts {
-			if done[p.ID] {
-				continue
-			}
-			ready := true
-			for _, n := range p.Needs {
-				if !done[n] {
-					ready = false
-				}
-			}
-			if ready {
-				wave = append(wave, p.ID)
-			}
-		}
-		if len(wave) == 0 {
-			return nil, errors.New("the parts' needs form a cycle")
-		}
-		for _, id := range wave {
-			done[id] = true
-		}
-		res = append(res, wave)
-	}
-	return res, nil
-}
-
-func shape(w [][]string) string {
-	if len(w) == 1 && len(w[0]) == 1 {
-		return "One part."
-	}
-	if len(w) == 1 {
-		return fmt.Sprintf("All %d parts run at the same time.", len(w[0]))
-	}
-	var parts []string
-	for i, wave := range w {
-		parts = append(parts, fmt.Sprintf("round %d: %s", i+1, strings.Join(wave, " and ")))
-	}
-	return "They run in order — " + strings.Join(parts, "; ") + "."
-}
-
-func taskOrder(c *ctx, args []string) (*Result, error) {
-	fs := c.flags("task order")
-	task := fs.String("task", "", "")
-	if err := parse(fs, args); err != nil {
-		return nil, err
-	}
-	t, err := c.loadTask(*task)
-	if err != nil {
-		return nil, err
-	}
-	if t.Plan == nil {
-		return nil, errors.New("the task has no plan yet")
-	}
-	w, err := waves(t.Plan.Parts)
-	if err != nil {
-		return nil, err
-	}
-	r := &Result{Data: w}
-	r.Say("%s", shape(w))
-	return r, nil
 }
 
 // Overlap is another open task touching the same code.
@@ -596,7 +414,7 @@ type Overlap struct {
 }
 
 func overlaps(c *ctx, t *ws.Task) []Overlap {
-	if t.Plan == nil {
+	if len(t.Plans) == 0 {
 		return nil
 	}
 	names, _ := c.w.ListTasks(false)
@@ -606,17 +424,17 @@ func overlaps(c *ctx, t *ws.Task) []Overlap {
 			continue
 		}
 		o, err := c.w.LoadTask(n)
-		if err != nil || o.Plan == nil || o.Closed() || o.Cancelled() {
+		if err != nil || len(o.Plans) == 0 || o.Closed() || o.Cancelled() {
 			continue
 		}
 		var shared []string
-		for _, a := range t.Plan.Parts {
-			for _, b := range o.Plan.Parts {
-				if ws.ParseUnit(a.Unit).Repo != ws.ParseUnit(b.Unit).Repo {
+		for _, a := range t.Plans {
+			for _, b := range o.Plans {
+				if a.Repo() != b.Repo() {
 					continue
 				}
 				if s := pathOverlap(a.Paths, b.Paths); s != "" {
-					shared = append(shared, ws.ParseUnit(a.Unit).Repo+":"+s)
+					shared = append(shared, a.Repo()+":"+s)
 				}
 			}
 		}
@@ -684,176 +502,6 @@ func taskOverlaps(c *ctx, args []string) (*Result, error) {
 		r.Say("%s (%s): %s", o.Task, o.Who, strings.Join(o.Shared, ", "))
 	}
 	return r, nil
-}
-
-// Prepared is one part's branch and working copy.
-type Prepared struct {
-	Part     string `json:"part"`
-	Unit     string `json:"unit"`
-	Repo     string `json:"repo_path"`
-	Branch   string `json:"branch"`
-	Start    string `json:"start"`
-	Worktree string `json:"worktree"`
-	Wave     int    `json:"wave"`
-}
-
-func taskStart(c *ctx, args []string) (*Result, error) {
-	fs := c.flags("task start")
-	task := fs.String("task", "", "")
-	sizeOK := fs.Bool("size-ok", false, "")
-	if err := parse(fs, args); err != nil {
-		return nil, err
-	}
-	t, err := c.loadTask(*task)
-	if err != nil {
-		return nil, err
-	}
-	if err := c.writable(t); err != nil {
-		return nil, err
-	}
-	if !t.ApprovalCurrent() {
-		return nil, errors.New("the intent is not approved, or changed since approval")
-	}
-	if t.Plan == nil || len(t.Plan.Parts) == 0 {
-		return nil, errors.New("start needs a plan.md with at least one part")
-	}
-	if big, why := planSize(c, t); big && !*sizeOK {
-		return nil, fmt.Errorf("the work is above the size limit (%s); start only after the person's yes, with --size-ok", why)
-	}
-	if t.Cancelled() || t.Closed() {
-		return nil, fmt.Errorf("%s is closed", t.Name)
-	}
-	w, err := waves(t.Plan.Parts)
-	if err != nil {
-		return nil, err
-	}
-	waveOf := map[string]int{}
-	for i, wave := range w {
-		for _, id := range wave {
-			waveOf[id] = i + 1
-		}
-	}
-	// Parts of one repository that do not depend on each other run on part
-	// branches; dependent ones stack on the task branch.
-	byRepo := map[string][]ws.Part{}
-	for _, p := range t.Plan.Parts {
-		repo := ws.ParseUnit(p.Unit).Repo
-		byRepo[repo] = append(byRepo[repo], p)
-	}
-	var prepared []Prepared
-	var predecessor *ws.Task
-	if t.Intent.BuildsOn != "" {
-		bn, _ := ws.ParseTaskName(t.Intent.BuildsOn)
-		predecessor, _ = c.w.LoadTask(bn)
-	}
-	for _, repo := range keys(byRepo) {
-		dir := c.w.RepoPath(repo)
-		if dir == "" {
-			return nil, fmt.Errorf("%s is not checked out on this machine; clone it with repo clone --id %s", repo, repo)
-		}
-		if gitx.HasOrigin(dir) {
-			if err := gitx.Fetch(dir); err != nil {
-				return nil, fmt.Errorf("fetching %s: %v", repo, err)
-			}
-		}
-		parts := byRepo[repo]
-		independent := len(parts) > 1 && !chained(parts)
-		for _, p := range parts {
-			u := ws.ParseUnit(p.Unit)
-			startBranch := c.w.Config.StartBranch(u)
-			if t.Intent.BoundTo != "" {
-				if tg, ok := c.w.Config.Resolve(t.Intent.BoundTo, u); ok {
-					startBranch = tg.Branch
-				}
-			}
-			startRef := gitx.BranchRef(dir, startBranch)
-			if predecessor != nil {
-				if ref := gitx.BranchRef(dir, predecessor.Name.Branch()); ref != "" {
-					startRef, startBranch = ref, predecessor.Name.Branch()
-				}
-			}
-			if startRef == "" {
-				return nil, fmt.Errorf("%s has no branch %s to start from", repo, startBranch)
-			}
-			branch := t.Name.Branch()
-			wt := c.w.Path(".worktrees", t.Name.Member, t.Name.Slug, repo)
-			if independent {
-				branch = t.Name.PartBranch(p.ID)
-				wt += "--" + p.ID
-			}
-			if p.Branch != "" {
-				branch = p.Branch
-			}
-			if err := ensureWorktree(dir, wt, branch, startRef); err != nil {
-				return nil, err
-			}
-			prepared = append(prepared, Prepared{Part: p.ID, Unit: p.Unit, Repo: dir, Branch: branch, Start: startBranch, Worktree: wt, Wave: waveOf[p.ID]})
-		}
-		if independent {
-			// The task branch exists too, for the parts to merge back into.
-			startRef := prepared[len(prepared)-1].Start
-			if gitx.BranchRef(dir, t.Name.Branch()) == "" {
-				if _, err := gitx.Run(dir, "branch", t.Name.Branch(), gitx.BranchRef(dir, startRef)); err != nil {
-					return nil, err
-				}
-			}
-		}
-	}
-	unlock, err := c.w.Lock()
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	if err := t.AddEvent(ws.Event{Kind: "started", At: c.w.Stamp()}, "started"); err != nil {
-		return nil, err
-	}
-	r := &Result{Data: prepared}
-	r.Say("Started. %s", shape(w))
-	for _, p := range prepared {
-		r.Say("  %s: branch %s from %s, working copy %s", p.Part, p.Branch, p.Start, rel(c, p.Worktree))
-	}
-	r.Say("Every commit carries the trailer \"Task: %s\". Nothing is reset, stashed or discarded.", t.Name)
-	if c.w.Config.KeepWork == "local" {
-		r.Say("This workspace keeps work on this machine until delivery: commit without pushing.")
-	} else {
-		r.Say("Push each branch after committing, so the work survives a fresh session.")
-	}
-	saveTask(c, r, t, "task: start "+t.Name.String())
-	return r, nil
-}
-
-func chained(parts []ws.Part) bool {
-	ids := map[string]bool{}
-	for _, p := range parts {
-		ids[p.ID] = true
-	}
-	for _, p := range parts {
-		for _, n := range p.Needs {
-			if ids[n] {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func ensureWorktree(repo, wt, branch, startRef string) error {
-	if _, err := os.Stat(wt); err == nil {
-		return nil
-	}
-	if err := os.MkdirAll(filepath.Dir(wt), 0o755); err != nil {
-		return err
-	}
-	if ref := gitx.BranchRef(repo, branch); ref != "" {
-		if gitx.Resolve(repo, "refs/heads/"+branch) == "" {
-			_, err := gitx.Run(repo, "worktree", "add", "--quiet", "--track", "-b", branch, wt, ref)
-			return err
-		}
-		_, err := gitx.Run(repo, "worktree", "add", "--quiet", wt, branch)
-		return err
-	}
-	_, err := gitx.Run(repo, "worktree", "add", "--quiet", "--no-track", "-b", branch, wt, startRef)
-	return err
 }
 
 func taskReport(c *ctx, args []string) (*Result, error) {
@@ -930,7 +578,7 @@ func taskWhere(c *ctx, args []string) (*Result, error) {
 	for _, e := range a.Envs {
 		r.Say("%s: %s", e.Env, e.Summary)
 		for _, cell := range e.Cells {
-			line := fmt.Sprintf("  %s: %s — %s", cell.Unit, cell.State, cell.Evidence)
+			line := fmt.Sprintf("  %s: %s — %s", cellName(e, cell), cell.State, cell.Evidence)
 			if cell.Stale != nil {
 				line += fmt.Sprintf("; %s confirmed an earlier build (%d commit(s) added since)", cell.Stale.By, cell.Stale.Added)
 			}
@@ -962,6 +610,14 @@ func taskWhere(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
+// cellName is the repository, with the plan when there are several.
+func cellName(e where.EnvAnswer, cell where.Cell) string {
+	if len(e.Cells) == 1 {
+		return cell.Unit
+	}
+	return cell.Plan + " (" + cell.Unit + ")"
+}
+
 func (c *ctx) reader() *where.Reader {
 	return &where.Reader{W: c.w, Forge: c.fc, Offline: c.offline, Fetch: !c.offline}
 }
@@ -970,6 +626,7 @@ func taskDrive(c *ctx, args []string) (*Result, error) {
 	fs := c.flags("task drive")
 	task := fs.String("task", "", "")
 	to := fs.String("to", "", "")
+	plan := fs.String("plan", "", "")
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
@@ -994,8 +651,24 @@ func taskDrive(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	defer unlock()
-	prev := t.Log.Driver
 	r := &Result{}
+	if *plan != "" {
+		p := t.Plan(*plan)
+		if p == nil {
+			return nil, fmt.Errorf("%s has no plan %s", t.Name, *plan)
+		}
+		p.Driver = next
+		if err := t.SavePlans(); err != nil {
+			return nil, err
+		}
+		if err := t.AddEvent(ws.Event{Kind: "driver", At: c.w.Stamp(), By: me.ID, Item: *plan, Text: next}, fmt.Sprintf("driver of plan %s: %s", *plan, next)); err != nil {
+			return nil, err
+		}
+		r.Say("%s now drives plan %s of %s.", next, *plan, t.Name)
+		saveTask(c, r, t, "task: drive "+*plan+" of "+t.Name.String())
+		return r, nil
+	}
+	prev := t.Log.Driver
 	if prev != "" && prev != next && prev == me.ID {
 		r.Say("Before handing over, push every commit of %s so %s sees them.", t.Name, next)
 	}
@@ -1044,19 +717,13 @@ func taskKnowledge(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
-// taskTips are the current task branch tips per unit.
+// taskTips are the current tips of the plans' branches, by plan, leaving out
+// branches with no work of their own yet.
 func taskTips(c *ctx, t *ws.Task) map[string]string {
 	tips := map[string]string{}
-	if t.Plan == nil {
-		return tips
-	}
-	for _, u := range t.Plan.Units() {
-		dir := c.w.RepoPath(u.Repo)
-		if dir == "" {
-			continue
-		}
-		if tip := gitx.BranchTip(dir, t.Name.Branch()); tip != "" {
-			tips[u.String()] = tip
+	for _, p := range t.Plans {
+		if tip := where.PlanTip(c.w, t, p); tip != "" {
+			tips[p.Slug] = tip
 		}
 	}
 	return tips
@@ -1161,10 +828,8 @@ func status(c *ctx, args []string) (*Result, error) {
 			continue
 		}
 		var touches []string
-		if t.Plan != nil {
-			for _, u := range t.Plan.Units() {
-				touches = append(touches, u.String())
-			}
+		for _, u := range t.Units() {
+			touches = append(touches, u.String())
 		}
 		x := row{Task: n.String(), Who: t.Log.Driver, Stage: where.PreStage(c.w, t), Touches: touches, Mine: me.ID != "" && n.Member == me.ID, Local: t.Intent.Local}
 		if x.Local {

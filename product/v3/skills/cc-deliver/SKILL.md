@@ -27,13 +27,23 @@ for operations-owned steps. Record each with `task decide --outside ID --done
 ## Request
 
 `task deliver --task T --env ENV` records the choice and returns the requests
-to open, one per repository, in merge order. Push the branches, then open each
-request with the person's own `gh` or `glab` login, from the given source
-branch into the given target, title and body as given. Say "in review".
+to open now, one per plan. Push the branches, then open each request with the
+person's own `gh` or `glab` login, from the given source branch into the given
+target, title and body as given. Say "in review".
 
-A conflict with a test environment: cut `cc/<member>/<slug>--to-<env>` from
-the task tip, merge the environment branch into it, resolve, push, and open
-the request from it. Never put an environment's code into the task branch.
+A plan's request opens only once the plans before it are in that environment
+(and running, where it has a deploy job). The person's choice of environment
+covers every plan of the task there: after each merge, run `task deliver`
+again and open what it returns, without asking again. Never open a request it
+says waits, and say what it waits for.
+
+When it asks for `task replay`, an earlier plan in the same repository was
+squash-merged, and merging this plan's branch as it is could silently lose
+part of it. Run the command it names, run the checks there and push.
+
+A conflict with a test environment: cut `<the plan's branch>--to-<env>` from
+the plan's tip, merge the environment branch into it, resolve, push, and open
+the request from it. Never put an environment's code into a plan's own branch.
 
 Merge only where the environment says the agent merges, once the pipeline
 passes. A person always merges production.
@@ -46,11 +56,12 @@ and offering a fix (the fix lands on the same branch; delivery repeats).
 Where no deploy job exists, say plainly that whether it is running is
 unknown and the person's check is the proof.
 
-Then run the plan's Checks against the environment's try address and report
+Once every plan is there, run the plans' checks and the intent's checks against the environment's try address and report
 what ran and what came back. Turn person criteria into short numbered steps
 using the try address and the accounts reference (never a password). In a
 test environment you may drive a browser where the host has one; never in
-production. Ask "Does it work?" with no suggested answer.
+production. Ask "Does it work?" with no suggested answer, once for the whole
+task, never per plan.
 
 Offer to test it yourself in a test environment. When you have, record what
 you ran and saw with `task evidence --task T --env ENV --text "..."`, show
@@ -93,7 +104,7 @@ ENV` (the difference file) and offer to bring local branches up to date
 (`sync`).
 
 Review comments: `task where` counts unresolved ones. On request, or at the
-next delivery step, read them, fix what is clearly asked on the task branch,
+next delivery step, read them, fix what is clearly asked on that plan's branch,
 reply on the request, update knowledge.md if the truth changed, and say so in
 one sentence. A comment that changes the goal goes to the person.
 
@@ -112,7 +123,7 @@ archive.
 - A detail inside the goal changes: edit the intent, approve again; the next
   commit makes confirmations stale.
 - "Cancel this": `task cancel`; close the requests it lists and open the
-  reverts it lists (merge them only where the agent merges). If it is live in
+  reverts it lists, in its order, last plan first (merge them only where the agent merges). If it is live in
   production the CLI refuses and offers undo.
 - "Undo this": `task undo --task T`, then deliver the new task like any other.
 - Merged but deploy failed is never "delivered".

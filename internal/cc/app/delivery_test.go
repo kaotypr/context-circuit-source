@@ -12,8 +12,8 @@ func deliverToStaging(w *world, task, file string) (wt, merge string) {
 	tip := w.commit(wt, task, file, "changed by "+task+"\n")
 	w.ok("task", "report", "--task", task, "--state", "ready", "--text", "tests pass")
 	w.ok("task", "deliver", "--task", task, "--env", "staging")
-	merge = w.merge("cc/"+task, "staging", "merge")
-	w.forge.addPull(len(w.forge.requests)+1, "cc/"+task, "staging", tip, merge, true, false)
+	merge = w.merge("cc/"+task+"--p1", "staging", "merge")
+	w.forge.addPull(len(w.forge.requests)+1, "cc/"+task+"--p1", "staging", tip, merge, true, false)
 	w.forge.deploy("staging", "deploy-staging", merge, "success")
 	w.fetchRepo()
 	w.tick(2 * 60e9)
@@ -55,7 +55,7 @@ func TestProductionGateFollowsConfirmation(t *testing.T) {
 		t.Fatalf("stale confirmation: %+v %+v\n%s", s, s.Stale, d)
 	}
 	// Redeliver, deploy, confirm again: production opens again.
-	m := w.merge("cc/maya/gate", "staging", "merge")
+	m := w.merge("cc/maya/gate--p1", "staging", "merge")
 	w.forge.deploy("staging", "deploy-staging", m, "success")
 	w.tick(2 * 60e9)
 	w.ok("task", "confirm", "--task", "maya/gate", "--env", "staging", "--text", "works again after the fix")
@@ -91,10 +91,10 @@ func TestOutsideTheCodeOwedInProductionAgain(t *testing.T) {
 	w.write("tasks/maya/o/intent.md", w.front("maya/o")+"# O\n\n## Goal\n\nLimit.\n")
 	w.ok("task", "approve", "--task", "maya/o", "--text", "go", "--proceed", "execute")
 	spec := w.dir + "/o.yaml"
-	writeFile(t, spec, "parts:\n  - id: p\n    unit: shop\noutside:\n  - id: cfg\n    what: set LIMIT=3\n    owner: person\n")
+	writeFile(t, spec, "plans:\n  - plan: p\n    repo: shop\n    outside:\n      - id: cfg\n        what: set LIMIT=3\n        owner: person\n")
 	w.ok("task", "plan", "--task", "maya/o", "--spec", spec)
 	w.ok("task", "start", "--task", "maya/o")
-	w.commit(w.ws+"/.worktrees/maya/o/shop", "maya/o", "a.txt", "a\n")
+	w.commit(w.ws+"/.worktrees/maya/o/shop--p", "maya/o", "a.txt", "a\n")
 	if e := w.fail("task", "deliver", "--task", "maya/o", "--env", "staging"); !strings.Contains(e, "set LIMIT=3") {
 		t.Fatalf("%s", e)
 	}
@@ -114,7 +114,7 @@ func TestCancelAndUndo(t *testing.T) {
 	wt := w2.readyTask("maya/live", "shop", "x/**")
 	w2.commit(wt, "maya/live", "x/a.txt", "a\n")
 	w2.ok("task", "deliver", "--task", "maya/live", "--env", "production")
-	w2.merge("cc/maya/live", "main", "merge")
+	w2.merge("cc/maya/live--p1", "main", "merge")
 	w2.fetchRepo()
 	out = w2.ok("task", "cancel", "--task", "maya/live")
 	if !strings.Contains(out, "cannot be cancelled") || !strings.Contains(out, "undo") {

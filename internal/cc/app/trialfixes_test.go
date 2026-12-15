@@ -148,7 +148,7 @@ func TestPersonAcceptsTheAgentsTest(t *testing.T) {
 	wt2, _ := deliverToStaging(w2, "maya/old", "services/api/limit.txt")
 	w2.ok("task", "evidence", "--task", "maya/old", "--env", "staging", "--text", "submitted a 4M refund; accepted")
 	w2.commit(wt2, "maya/old", "services/api/limit.txt", "fix\n")
-	m := w2.merge("cc/maya/old", "staging", "merge")
+	m := w2.merge("cc/maya/old--p1", "staging", "merge")
 	w2.forge.deploy("staging", "deploy-staging", m, "success")
 	w2.fetchRepo()
 	w2.tick(2 * 60e9)

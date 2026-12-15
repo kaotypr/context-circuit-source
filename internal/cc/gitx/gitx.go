@@ -103,6 +103,47 @@ func TrailerCommits(dir, ref, task string, exclude ...string) []string {
 	return RevList(dir, args...)
 }
 
+// PlanCommits is TrailerCommits for one plan: commits that also carry
+// "Plan: <plan>", and, when untagged is set, those that name no plan.
+func PlanCommits(dir, ref, task, plan string, untagged bool) []string {
+	out, err := Run(dir, "log", "--format=%H%x1f%B%x1e", "--grep", "^Task: "+regexpQuote(task)+"$", ref)
+	if err != nil {
+		return nil
+	}
+	var res []string
+	for _, rec := range strings.Split(out, "\x1e") {
+		parts := strings.SplitN(strings.TrimSpace(rec), "\x1f", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		named, mine := false, false
+		for _, l := range Lines(parts[1]) {
+			if v, ok := strings.CutPrefix(l, "Plan: "); ok {
+				named = true
+				mine = mine || strings.TrimSpace(v) == plan
+			}
+		}
+		if mine || (!named && untagged) {
+			res = append(res, parts[0])
+		}
+	}
+	return res
+}
+
+// Replayed reports whether every commit in list was cherry-picked onto ref
+// with its origin recorded (git cherry-pick -x).
+func Replayed(dir string, list []string, ref string) bool {
+	if len(list) == 0 {
+		return false
+	}
+	for _, sha := range list {
+		if out, err := Run(dir, "rev-list", "-n1", "--grep", "cherry picked from commit "+sha, ref); err != nil || out == "" {
+			return false
+		}
+	}
+	return true
+}
+
 func regexpQuote(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -286,4 +327,22 @@ func BranchTip(dir, branch string) string {
 		return remote
 	}
 	return local
+}
+
+// WorktreeOf returns the working copy a branch is checked out in, or "".
+func WorktreeOf(dir, branch string) string {
+	out, _ := Run(dir, "worktree", "list", "--porcelain")
+	at := ""
+	for _, l := range Lines(out) {
+		if p, ok := strings.CutPrefix(l, "worktree "); ok {
+			at = p
+		}
+		if l == "branch refs/heads/"+branch {
+			if _, err := os.Stat(at); err != nil {
+				return ""
+			}
+			return at
+		}
+	}
+	return ""
 }

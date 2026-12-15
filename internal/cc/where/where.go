@@ -40,8 +40,9 @@ var rank = map[string]int{
 // Rank orders states from least to most delivered.
 func Rank(s string) int { return rank[s] }
 
-// Cell is one task in one unit and environment.
+// Cell is one plan in one environment.
 type Cell struct {
+	Plan     string `json:"plan"`
 	Unit     string `json:"unit"`
 	Env      string `json:"env"`
 	State    string `json:"state"`
@@ -55,6 +56,8 @@ type Cell struct {
 	Request  string `json:"request,omitempty"`
 	// Running is yes, no or unknown; unknown where no deploy job is set.
 	Running string `json:"running"`
+	// DeployJob is set where this environment names a deploy job.
+	DeployJob bool `json:"has_deploy_job,omitempty"`
 	// Stale is set when a confirmation exists for an earlier build.
 	Stale    *Stale   `json:"confirmed_earlier,omitempty"`
 	Comments int      `json:"unresolved_comments,omitempty"`
@@ -77,7 +80,7 @@ type EnvAnswer struct {
 	Env   string `json:"env"`
 	State string `json:"state"`
 	Cells []Cell `json:"units"`
-	// Summary is the lowest unit and the breakdown in words.
+	// Summary is the lowest plan and the breakdown in words.
 	Summary string `json:"summary"`
 }
 
@@ -99,7 +102,7 @@ type Reader struct {
 	Fetch    bool
 	fetched  map[string]bool
 	fetchErr map[string]error
-	prodTip  map[string]string
+	cells    map[string]Cell
 }
 
 // FetchFailure reports why a repository could not be fetched in this read.
@@ -184,11 +187,10 @@ func (r *Reader) project(repo string) (forge.Project, error) {
 // Task answers where for one task across every environment.
 func (r *Reader) Task(t *ws.Task) Answer {
 	a := Answer{Task: t.Name.String(), Title: t.Intent.Title, ReadAt: r.W.Stamp()}
-	units := r.taskUnits(t)
 	for _, env := range r.W.Config.Envs() {
 		ea := EnvAnswer{Env: env.Name}
-		for _, u := range units {
-			ea.Cells = append(ea.Cells, r.Cell(t, u, env.Name))
+		for _, p := range t.Plans {
+			ea.Cells = append(ea.Cells, r.Cell(t, p, env.Name))
 		}
 		ea.State, ea.Summary = summarize(ea.Cells)
 		a.Envs = append(a.Envs, ea)
@@ -197,16 +199,9 @@ func (r *Reader) Task(t *ws.Task) Answer {
 	return a
 }
 
-func (r *Reader) taskUnits(t *ws.Task) []ws.Unit {
-	if t.Plan != nil && len(t.Plan.Parts) > 0 {
-		return t.Plan.Units()
-	}
-	return nil
-}
-
 func summarize(cells []Cell) (string, string) {
 	if len(cells) == 0 {
-		return Absent, "no repository in the plan yet"
+		return Absent, "no plan yet"
 	}
 	low := cells[0]
 	for _, c := range cells[1:] {
@@ -223,17 +218,104 @@ func summarize(cells []Cell) (string, string) {
 		if c.State != low.State {
 			same = false
 		}
-		parts = append(parts, fmt.Sprintf("%s in %s", c.State, c.Unit))
+		parts = append(parts, fmt.Sprintf("%s: %s", c.Plan, c.State))
 	}
 	if same {
-		return low.State, fmt.Sprintf("%s in all %d", low.State, len(cells))
+		return low.State, fmt.Sprintf("%s in all %d plans", low.State, len(cells))
 	}
 	return low.State, strings.Join(parts, ", ")
 }
 
-// Cell answers one unit in one environment.
-func (r *Reader) Cell(t *ws.Task, u ws.Unit, env string) Cell {
-	c := r.cell(t, u, env)
+// PlanTip is the newest tip of a plan's branch, or "" while the branch holds
+// no work of its own: a branch cut from where work starts, or from an earlier
+// plan, is not a change yet.
+func PlanTip(w *ws.Workspace, t *ws.Task, p *ws.Plan) string {
+	u := ws.ParseUnit(p.Unit)
+	dir := w.RepoPath(u.Repo)
+	if dir == "" || !gitx.IsRepo(dir) {
+		return ""
+	}
+	tip := gitx.BranchTip(dir, t.PlanBranch(p))
+	if tip == "" || len(planCommits(dir, t, p, tip)) > 0 {
+		return tip
+	}
+	if p.Branch == "" && t.SharesRepo(p) {
+		return ""
+	}
+	if start := gitx.BranchRef(dir, w.Config.StartBranch(u)); start == "" || gitx.IsAncestor(dir, tip, start) {
+		return ""
+	}
+	return tip
+}
+
+// planCommits are the commits reachable from ref that belong to the plan.
+// Commits that name no plan count for the first plan in the repository.
+func planCommits(dir string, t *ws.Task, p *ws.Plan, ref string) []string {
+	if p.Branch != "" || !t.SharesRepo(p) {
+		return gitx.TrailerCommits(dir, ref, t.Name.String())
+	}
+	first := true
+	for _, q := range t.Plans {
+		if q == p {
+			break
+		}
+		if q.Repo() == p.Repo() {
+			first = false
+		}
+	}
+	return gitx.PlanCommits(dir, ref, t.Name.String(), p.Slug, first)
+}
+
+// Replay is what a stacked plan needs when an earlier plan in its repository
+// landed as a squash: Git then no longer sees that the plan builds on it, and
+// merging the plan's branch could silently drop part of it.
+type Replay struct {
+	// Needed is set when an earlier plan landed on the branch as a squash.
+	Needed bool
+	// Own are the plan's own commits, oldest first.
+	Own []string
+}
+
+// ReplayOf reads whether p must be replayed onto envRef.
+func ReplayOf(w *ws.Workspace, t *ws.Task, p *ws.Plan, dir, envRef, tip string) Replay {
+	var res Replay
+	stack := t.StacksOn(w.Config, p)
+	if len(stack) == 0 || tip == "" {
+		return res
+	}
+	args := []string{"--no-merges", "--reverse", tip}
+	if start := gitx.BranchRef(dir, w.Config.StartBranch(ws.ParseUnit(p.Unit))); start != "" {
+		args = append(args, "^"+start)
+	}
+	for _, q := range stack {
+		qt := gitx.BranchTip(dir, t.PlanBranch(q))
+		if qt == "" || t.PlanBranch(q) == t.PlanBranch(p) {
+			continue
+		}
+		args = append(args, "^"+qt)
+		if !gitx.IsAncestor(dir, qt, envRef) {
+			res.Needed = true
+		}
+	}
+	res.Own = gitx.RevList(dir, args...)
+	return res
+}
+
+// Cell answers one plan in one environment.
+func (r *Reader) Cell(t *ws.Task, p *ws.Plan, env string) Cell {
+	key := t.Name.String() + " " + p.Slug + " " + env
+	if c, ok := r.cells[key]; ok {
+		return c
+	}
+	u := ws.ParseUnit(p.Unit)
+	c := r.cell(t, p, env)
+	c.Plan = p.Slug
+	defer func() {
+		if r.cells == nil {
+			r.cells = map[string]Cell{}
+		}
+		r.cells[key] = c
+	}()
 	if dir := r.W.RepoPath(u.Repo); dir != "" {
 		if err := r.fetchErr[dir]; err != nil {
 			msg := strings.TrimSpace(err.Error())
@@ -247,14 +329,15 @@ func (r *Reader) Cell(t *ws.Task, u ws.Unit, env string) Cell {
 	return c
 }
 
-func (r *Reader) cell(t *ws.Task, u ws.Unit, env string) Cell {
-	c := Cell{Unit: u.String(), Env: env, Running: "unknown"}
+func (r *Reader) cell(t *ws.Task, p *ws.Plan, env string) Cell {
+	u := ws.ParseUnit(p.Unit)
+	c := Cell{Plan: p.Slug, Unit: u.String(), Env: env, Running: "unknown"}
 	target, ok := r.W.Config.Resolve(env, u)
 	if !ok {
 		c.State, c.Evidence = Unreachable, "workspace.yaml gives this repository no branch here"
 		return c
 	}
-	c.Branch = target.Branch
+	c.Branch, c.DeployJob = target.Branch, target.Deploy != ""
 	dir := r.W.RepoPath(u.Repo)
 	if dir == "" || !gitx.IsRepo(dir) {
 		c.State, c.Evidence = Unknown, u.Repo+" is not checked out on this machine"
@@ -268,33 +351,36 @@ func (r *Reader) cell(t *ws.Task, u ws.Unit, env string) Cell {
 		c.Missing = append(c.Missing, "branch "+target.Branch)
 		return c
 	}
-	branch := t.Name.Branch()
-	tip := resolveTip(dir, branch)
+	branch := t.PlanBranch(p)
+	tip := PlanTip(r.W, t, p)
 	start := gitx.BranchRef(dir, r.W.Config.StartBranch(u))
-	// A branch with no work of its own yet is not "on" anything: every
-	// task commit carries the Task: trailer, and a carried-over branch at
-	// least differs from where work starts.
-	if tip != "" && len(gitx.TrailerCommits(dir, tip, t.Name.String())) == 0 && (start == "" || gitx.IsAncestor(dir, tip, start)) {
-		tip = ""
-	}
 	c.Tip = tip
 	toEnv := ""
-	if env != ws.Production {
-		toEnv = resolveTip(dir, t.Name.EnvBranch(env))
+	replay := ReplayOf(r.W, t, p, dir, envRef, tip)
+	if env != ws.Production || len(t.StacksOn(r.W.Config, p)) > 0 {
+		toEnv = gitx.BranchTip(dir, t.PlanEnvBranch(p, env))
 	}
-	prodRef := ""
-	if pt, ok := r.W.Config.Resolve(ws.Production, u); ok {
-		prodRef = gitx.BranchRef(dir, pt.Branch)
+	// Does the --to-env branch hold the latest work, merged in or replayed?
+	covers := toEnv != "" && (tip == "" || gitx.IsAncestor(dir, tip, toEnv) || gitx.Replayed(dir, replay.Own, toEnv))
+	// heads are the tips that stand for the latest work here. A plan whose
+	// earlier plan was squashed is not judged by its own tip: one that undoes
+	// the earlier plan would read as "changes nothing" before it is here.
+	var heads []string
+	if tip != "" && (!replay.Needed || toEnv == "") {
+		heads = append(heads, tip)
+	}
+	if covers {
+		heads = append(heads, toEnv)
 	}
 
-	// Forge: requests from the task branch and its --to-env branch.
+	// Forge: requests from the plan's branch and its --to-env branch.
 	var reqs []forge.Request
 	var forgeErr error
 	proj, perr := r.project(u.Repo)
 	if perr != nil {
 		forgeErr = perr
 	} else {
-		for _, src := range []string{branch, t.Name.EnvBranch(env)} {
+		for _, src := range []string{branch, t.PlanEnvBranch(p, env)} {
 			list, err := r.Forge.Requests(proj, src)
 			if err != nil {
 				forgeErr = err
@@ -307,33 +393,33 @@ func (r *Reader) cell(t *ws.Task, u ws.Unit, env string) Cell {
 	point, how, older := "", "", false
 	switch {
 	case tip != "" && gitx.IsAncestor(dir, tip, envRef):
-		point, how = gitx.MergePoint(dir, tip, envRef), "the task branch tip is on "+target.Branch
+		point, how = gitx.MergePoint(dir, tip, envRef), "the plan's branch tip is on "+target.Branch
 	case toEnv != "" && gitx.IsAncestor(dir, toEnv, envRef):
-		point, how = gitx.MergePoint(dir, toEnv, envRef), "the --to-"+env+" branch is on "+target.Branch
+		point, how, older = gitx.MergePoint(dir, toEnv, envRef), "the --to-"+env+" branch is on "+target.Branch, !covers
 	}
 	if point == "" {
 		// A trailer on env's branch: a squash, a cherry-pick, or an older
 		// version of the branch.
-		exclude := []string{}
-		if env != ws.Production && prodRef != "" {
-			// Commits already in production are not this environment's news,
-			// but a task can be in both; keep the walk complete.
-		}
-		if commits := gitx.TrailerCommits(dir, envRef, t.Name.String(), exclude...); len(commits) > 0 {
+		if commits := planCommits(dir, t, p, envRef); len(commits) > 0 {
 			newest := commits[0]
 			point, how = newest, "a commit on "+target.Branch+" carries Task: "+t.Name.String()
 			if tip != "" && !gitx.IsAncestor(dir, tip, envRef) {
 				// Is the squash the latest version? Same tree as a trial
 				// merge, or a merged request whose head is the tip.
-				latest := false
+				latest := replay.Needed && gitx.Replayed(dir, replay.Own, envRef)
 				for _, rq := range reqs {
-					if rq.State == forge.Merged && rq.Target == target.Branch && rq.Head == tip {
+					if rq.State == forge.Merged && rq.Target == target.Branch && (rq.Head == tip || covers && rq.Head == toEnv) {
 						latest = true
 					}
 				}
-				if !latest {
-					if same, err := gitx.TrialMergeChangesNothing(dir, envRef, tip); err == nil && same {
-						latest = true
+				for _, head := range heads {
+					// Against the branch now, or as it was when this landed: a
+					// later plan may have changed the same lines since.
+					for _, at := range []string{envRef, newest} {
+						if same, err := gitx.TrialMergeChangesNothing(dir, at, head); err == nil && same {
+							latest = true
+							break
+						}
 					}
 				}
 				if !latest {
@@ -347,7 +433,7 @@ func (r *Reader) cell(t *ws.Task, u ws.Unit, env string) Cell {
 			if rq.State == forge.Merged && rq.Target == target.Branch && rq.MergeCommit != "" &&
 				gitx.Resolve(dir, rq.MergeCommit) != "" && gitx.IsAncestor(dir, rq.MergeCommit, envRef) {
 				point, how = rq.MergeCommit, fmt.Sprintf("request !%d merged into %s", rq.Number, target.Branch)
-				if tip != "" && rq.Head != "" && rq.Head != tip {
+				if tip != "" && rq.Head != "" && rq.Head != tip && !(covers && rq.Head == toEnv) {
 					older = true
 				}
 				break
@@ -355,18 +441,22 @@ func (r *Reader) cell(t *ws.Task, u ws.Unit, env string) Cell {
 		}
 	}
 	if point == "" && tip != "" && start != "" && tip != gitx.Resolve(dir, start) {
-		// An older tip that is on the branch: some commit of the task (not
-		// of its start) is reachable while the tip is not.
-		for _, cm := range gitx.RevList(dir, tip, "^"+start) {
+		// An older tip that is on the branch: some commit of the plan (not
+		// of where it started) is reachable while the tip is not.
+		own := gitx.RevList(dir, tip, "^"+start)
+		if p.Branch == "" && t.SharesRepo(p) {
+			own = planCommits(dir, t, p, tip)
+		}
+		for _, cm := range own {
 			if gitx.IsAncestor(dir, cm, envRef) {
-				point, how, older = gitx.MergePoint(dir, cm, envRef), "an earlier tip of the task branch is on "+target.Branch, true
+				point, how, older = gitx.MergePoint(dir, cm, envRef), "an earlier tip of the plan's branch is on "+target.Branch, true
 				break
 			}
 		}
 	}
-	if point == "" && tip != "" && (start == "" || tip != gitx.Resolve(dir, start)) {
+	if point == "" && !replay.Needed && tip != "" && (start == "" || tip != gitx.Resolve(dir, start)) {
 		if same, err := gitx.TrialMergeChangesNothing(dir, envRef, tip); err == nil && same {
-			point, how = gitx.Resolve(dir, envRef), "a trial merge of the task branch into "+target.Branch+" changes nothing"
+			point, how = gitx.Resolve(dir, envRef), "a trial merge of the plan's branch into "+target.Branch+" changes nothing"
 		}
 	}
 
@@ -382,9 +472,15 @@ func (r *Reader) cell(t *ws.Task, u ws.Unit, env string) Cell {
 				return c
 			}
 		}
-		c.State, c.Evidence = Absent, "no commit of the task is reachable from "+target.Branch
+		c.State, c.Evidence = Absent, "no commit of the plan is reachable from "+target.Branch
 		if tip == "" {
-			c.Evidence = "the task has no branch in " + u.Repo + " yet"
+			c.Evidence = "the plan has no branch in " + u.Repo + " yet"
+			if gitx.BranchTip(dir, branch) != "" {
+				c.Evidence = "branch " + branch + " has no commit of this plan yet"
+				if t.SharesRepo(p) {
+					c.Evidence += " (its commits carry \"Plan: " + p.Slug + "\")"
+				}
+			}
 		}
 		if forgeErr != nil {
 			c.Missing = append(c.Missing, "forge: "+forgeErr.Error())
@@ -462,7 +558,10 @@ func (r *Reader) confirmation(t *ws.Task, c *Cell, env, dir string) {
 	if ev == nil {
 		return
 	}
-	stored := ev.Tips[c.Unit]
+	stored := ev.Tips[c.Plan]
+	if stored == "" {
+		stored = ev.Tips[c.Unit] // recorded before plans had their own files
+	}
 	if stored != "" && stored == c.Tip {
 		if c.State == RunningS || (c.State == Merged && c.Running != "no") || c.State == WaitRelease && env == ws.Production {
 			c.State = Confirmed
@@ -480,8 +579,6 @@ func (r *Reader) confirmation(t *ws.Task, c *Cell, env, dir string) {
 	}
 	c.Stale = &Stale{By: ev.By, At: ev.At, Added: added}
 }
-
-func resolveTip(dir, branch string) string { return gitx.BranchTip(dir, branch) }
 
 func short(sha string) string {
 	if len(sha) > 8 {
@@ -512,6 +609,19 @@ func Stage(w *ws.Workspace, t *ws.Task, a Answer) string {
 			best = ea.State + " in " + ea.Env
 		}
 	}
+	if best == "" {
+		for _, ea := range a.Envs {
+			n := 0
+			for _, c := range ea.Cells {
+				if Rank(c.State) >= Rank(Merged) {
+					n++
+				}
+			}
+			if n > 0 {
+				return fmt.Sprintf("%d of %d plans in %s", n, len(ea.Cells), ea.Env)
+			}
+		}
+	}
 	if best != "" {
 		return best
 	}
@@ -533,7 +643,7 @@ func PreStage(w *ws.Workspace, t *ws.Task) string {
 	if !t.ApprovalCurrent() {
 		return "changed since approval, waiting for your review"
 	}
-	if t.Plan == nil || len(t.Plan.Parts) == 0 {
+	if len(t.Plans) == 0 {
 		return "approved"
 	}
 	if rep := t.Log.Last("report", ""); rep != nil {
@@ -551,8 +661,8 @@ func PreStage(w *ws.Workspace, t *ws.Task) string {
 }
 
 func anyBranch(w *ws.Workspace, t *ws.Task) bool {
-	for _, u := range t.Plan.Units() {
-		if dir := w.RepoPath(u.Repo); dir != "" && gitx.BranchRef(dir, t.Name.Branch()) != "" {
+	for _, p := range t.Plans {
+		if dir := w.RepoPath(p.Repo()); dir != "" && gitx.BranchRef(dir, t.PlanBranch(p)) != "" {
 			return true
 		}
 	}

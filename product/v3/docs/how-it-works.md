@@ -1,8 +1,8 @@
 # How Context Circuit 3 works
 
 A person asks; the agent answers what is true in each environment; a change
-becomes a task (intent, plan) that is worked on its own branch in every
-repository it touches, delivered to the environment the person chooses, and
+becomes a task (an intent and one or more plans), each plan worked on its own
+branch in one repository, delivered to the environment the person chooses, and
 checked there. Git and the forge say where each task is; nobody updates a
 status by hand.
 
@@ -12,7 +12,7 @@ status by hand.
 | `members/<id>.yaml` | one file per member: language, tone, roles, plan review, sharing, own forge login |
 | `knowledge/production/` | what is live |
 | `knowledge/<env>/` | one difference file per task there and not yet live |
-| `tasks/<member>/<slug>/` | intent.md, plan.md, knowledge.md, log.md, sources/ |
+| `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ |
 | `.cc/` | shipped by the template: skills, docs, launcher, installers, CLI_VERSION |
 | `.local/` | this machine only: active member, checkouts, claims, forge cache |
 
@@ -22,12 +22,24 @@ task is claimed by the conversation working on it, named by `CC_SESSION` or
 the host's own conversation id; a host that gives none makes the machine one
 conversation.
 
-Where a task is, per repository and environment: absent, requested, older
+A plan is one repository step with one branch and one request per environment:
+`plans/NN-<repo>--<plan>.md`, branch `cc/<member>/<task>--<plan>`. Its `after`
+line names the plans that must come first; the CLI numbers the files from it,
+and plans that can run together share a number. A repository may appear twice
+(add a field, use it elsewhere, remove the old one): the later plan's branch
+starts from the earlier one's. A request opens once the plans before it are in
+that environment. If the earlier plan was squash-merged, `task replay` first
+puts the later one on top of it. With `plan_approval: required` in
+`workspace.yaml`, each plan waits for its own approval; otherwise the intent's
+approval is enough.
+
+Where a task is, per plan and environment: absent, requested, older
 version, reverted, merged, waiting for release, deploy failed, running,
 confirmed, or unknown (the evidence could not be read; the answer says what
 is missing). A task is in an environment when its commits are reachable from
-that environment's branch however they got there: the task branch tip, a
-commit carrying `Task: member/slug`, the forge's merge commit for its request,
+that environment's branch however they got there: the plan's branch tip, a
+commit carrying `Task: member/slug` (and `Plan: plan` when several plans share
+a repository), the forge's merge commit for its request,
 or a trial merge that would change nothing.
 
 Where production sets `after: staging`, production opens only while a person's

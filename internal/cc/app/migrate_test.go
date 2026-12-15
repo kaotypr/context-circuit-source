@@ -60,7 +60,7 @@ func TestMigrateFrom26(t *testing.T) {
 		t.Fatalf("one commit, got %s", n)
 	}
 	for _, p := range []string{"members/maya.yaml", "members/rina.yaml", "knowledge/production/domains/refunds.md", "knowledge/production/glossary.md",
-		"tasks/rina/refund-limit/intent.md", "tasks/rina/refund-limit/plan.md", "tasks/maya/alone/intent.md", "tasks/_archive/maya/old/intent.md", ".local/local.yaml"} {
+		"tasks/rina/refund-limit/intent.md", "tasks/rina/refund-limit/plans/01-shop--api.md", "tasks/maya/alone/intent.md", "tasks/_archive/maya/old/intent.md", ".local/local.yaml"} {
 		if _, err := os.Stat(filepath.Join(dir, p)); err != nil {
 			t.Errorf("missing %s", p)
 		}
@@ -70,9 +70,9 @@ func TestMigrateFrom26(t *testing.T) {
 			t.Errorf("%s should be gone", p)
 		}
 	}
-	plan, _ := os.ReadFile(filepath.Join(dir, "tasks/rina/refund-limit/plan.md"))
-	if !strings.Contains(string(plan), "needs:\n      - p1000") && !strings.Contains(string(plan), "needs:\n    - p1000") {
-		t.Errorf("needs carried over:\n%s", plan)
+	plan, _ := os.ReadFile(filepath.Join(dir, "tasks/rina/refund-limit/plans/02-shop--web.md"))
+	if !strings.Contains(string(plan), "after:\n  - api") && !strings.Contains(string(plan), "after:\n    - api") || !strings.Contains(string(plan), "was: p1001") {
+		t.Errorf("order carried over:\n%s", plan)
 	}
 	note, _ := os.ReadFile(filepath.Join(dir, "knowledge/production/domains/refunds.md"))
 	if !strings.Contains(string(note), "title: Refunds") || !strings.Contains(string(note), "answers: how big a refund can be") {

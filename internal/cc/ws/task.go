@@ -18,15 +18,6 @@ type TaskName struct{ Member, Slug string }
 
 func (n TaskName) String() string { return n.Member + "/" + n.Slug }
 
-// Branch is the task branch in every repository: cc/<member>/<slug>.
-func (n TaskName) Branch() string { return "cc/" + n.String() }
-
-// EnvBranch is the conflict branch toward a test environment.
-func (n TaskName) EnvBranch(env string) string { return n.Branch() + "--to-" + env }
-
-// PartBranch is an independent part's own branch.
-func (n TaskName) PartBranch(part string) string { return n.Branch() + "--" + part }
-
 // DiffFile is the difference file name in knowledge/<env>/.
 func (n TaskName) DiffFile() string { return n.Member + "--" + n.Slug + ".md" }
 
@@ -58,7 +49,9 @@ type Intent struct {
 	Aliases     []string `yaml:"aliases,omitempty" json:"aliases,omitempty"`
 	// Local keeps the task's records on this machine: they are never
 	// committed or shared until task share.
-	Local    bool      `yaml:"local,omitempty" json:"local,omitempty"`
+	Local bool `yaml:"local,omitempty" json:"local,omitempty"`
+	// Checks cover the whole result, across every plan.
+	Checks   []Check   `yaml:"checks,omitempty" json:"checks,omitempty"`
 	Approval *Approval `yaml:"approval,omitempty" json:"approval,omitempty"`
 }
 
@@ -70,67 +63,6 @@ type Approval struct {
 	Proceed  string `yaml:"proceed" json:"proceed"`
 	BodyHash string `yaml:"body_hash" json:"body_hash"`
 	Accepted []int  `yaml:"accepted_suggestions,omitempty" json:"accepted_suggestions,omitempty"`
-}
-
-// Part is one repository's share of the plan.
-type Part struct {
-	ID    string   `yaml:"id" json:"id"`
-	Unit  string   `yaml:"unit" json:"unit"`
-	Needs []string `yaml:"needs,omitempty" json:"needs,omitempty"`
-	Paths []string `yaml:"paths,omitempty" json:"paths,omitempty"`
-	// Branch is set for a part carried over from 2.6 whose work sits on an
-	// older branch; empty means the task branch.
-	Branch string `yaml:"branch,omitempty" json:"branch,omitempty"`
-}
-
-// Outside is a step outside the code.
-type Outside struct {
-	ID    string   `yaml:"id" json:"id"`
-	What  string   `yaml:"what" json:"what"`
-	Owner string   `yaml:"owner" json:"owner"`
-	Envs  []string `yaml:"envs,omitempty" json:"envs,omitempty"`
-}
-
-// Check is an automated check the agent runs against an environment.
-type Check struct {
-	ID  string `yaml:"id" json:"id"`
-	Run string `yaml:"run" json:"run"`
-}
-
-// Plan is the CLI-owned front matter of plan.md.
-type Plan struct {
-	Task    string    `yaml:"task" json:"task"`
-	Parts   []Part    `yaml:"parts" json:"parts"`
-	Outside []Outside `yaml:"outside,omitempty" json:"outside,omitempty"`
-	Checks  []Check   `yaml:"checks,omitempty" json:"checks,omitempty"`
-	// Migration marks a data migration, which raises the size.
-	Migration bool `yaml:"migration,omitempty" json:"migration,omitempty"`
-}
-
-// Units are the plan's distinct units in part order.
-func (p *Plan) Units() []Unit {
-	var res []Unit
-	seen := map[string]bool{}
-	for _, part := range p.Parts {
-		if !seen[part.Unit] {
-			seen[part.Unit] = true
-			res = append(res, ParseUnit(part.Unit))
-		}
-	}
-	return res
-}
-
-// Repos are the plan's distinct repositories.
-func (p *Plan) Repos() []string {
-	var res []string
-	seen := map[string]bool{}
-	for _, u := range p.Units() {
-		if !seen[u.Repo] {
-			seen[u.Repo] = true
-			res = append(res, u.Repo)
-		}
-	}
-	return res
 }
 
 // Event is one entry of log.md's front matter. Kinds: decided, report,
@@ -184,10 +116,10 @@ type Task struct {
 	Archived   bool
 	Intent     Intent
 	IntentBody string
-	Plan       *Plan
-	PlanBody   string
-	Log        Log
-	LogBody    string
+	// Plans are in the order their after lines give.
+	Plans   []*Plan
+	Log     Log
+	LogBody string
 	// Knowledge is nil when the task declares no knowledge.md.
 	Knowledge     *Knowledge
 	KnowledgeBody string
@@ -219,13 +151,7 @@ func (w *Workspace) LoadTask(n TaskName) (*Task, error) {
 		return nil, fmt.Errorf("%s: intent.md %w", n, err)
 	}
 	t.IntentBody = d.Body
-	if d, err := ReadDoc(filepath.Join(dir, "plan.md")); err == nil {
-		var p Plan
-		if err := d.Decode(&p); err != nil {
-			return nil, fmt.Errorf("%s: plan.md %w", n, err)
-		}
-		t.Plan, t.PlanBody = &p, d.Body
-	} else if !errors.Is(err, os.ErrNotExist) {
+	if err := t.loadPlans(); err != nil {
 		return nil, err
 	}
 	if d, err := ReadDoc(filepath.Join(dir, "log.md")); err == nil {
@@ -256,15 +182,6 @@ func (t *Task) SaveIntent() error {
 		return err
 	}
 	return WriteFile(filepath.Join(t.Dir, "intent.md"), data)
-}
-
-// SavePlan writes plan.md.
-func (t *Task) SavePlan() error {
-	data, err := Encode(t.Plan, t.PlanBody)
-	if err != nil {
-		return err
-	}
-	return WriteFile(filepath.Join(t.Dir, "plan.md"), data)
 }
 
 // SaveKnowledge writes knowledge.md.
@@ -447,22 +364,5 @@ func IntentSkeleton(title string) string {
 
 <!-- Numbered. Each has options and a Suggested: line. Only questions whose
 answer changes what the person gets. -->
-`
-}
-
-// PlanSkeleton is the body task plan writes when plan.md has none.
-func PlanSkeleton(title string) string {
-	return "# Plan: " + title + `
-
-## Parts
-
-<!-- One per repository or service: what changes and why. The parts, their
-needs and paths live in the front matter, written by task plan. -->
-
-## Outside the code
-
-## Checks
-
-## Decisions taken
 `
 }

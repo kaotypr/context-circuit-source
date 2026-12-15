@@ -5,7 +5,8 @@ Usage: context-circuit [--workspace PATH] [--json] [--offline] COMMAND [OPTIONS]
 The person never types these: the agent runs them and turns each next block
 into one question with a suggested answer. Read commands accept --json.
 
-task deliver --task TASK --env ENV record the person's choice of environment and list the requests to open (one per repository)
+task deliver --task TASK --env ENV record the person's choice of environment and list the requests that can open now, one per plan in order; run again as plans arrive
+task replay --task TASK --plan PLAN --env ENV after an earlier plan in the same repository landed as a squash: put this plan's commits on top of it, on its --to-ENV branch
 task confirm --task TASK --env ENV --text WHAT-THEY-SAW [--accept-evidence] [--criterion C ...] record "it works" for these exact commits, from what the person saw or their acceptance of the agent's test; a bare ok is refused
 task evidence --task TASK --env ENV --text WHAT-THE-AGENT-RAN-AND-SAW record the agent's own test in a test environment, for these exact commits, for the person to accept
 task land --task TASK --env ENV copy knowledge.md to knowledge/<env>/ once where shows the task merged there
@@ -19,14 +20,14 @@ task share --task TASK       stop keeping a local task on this machine: commit a
 task new --task MEMBER/SLUG --title TITLE [--builds-on TASK] [--bound-to ENV] [--direct] [--local] create the task folder and its intent skeleton (on the person's yes to writing it up)
 task show --task TASK        the task's intent, questions, plan and stage, with the review offer
 task list [--all] [--archived] your open tasks, newest first, each with its stage and what it waits on
-task approve --task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share] stamp approval in the person's words; refused while a question has no answer
+task approve --task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share] | --task TASK --plan PLAN --text WORDS stamp approval of the intent, or of one plan, in the person's words; refused while a question has no answer
 task decide --task TASK --text WORDS [--outside ID --done|--waive] [--env ENV] record a decision, or settle an Outside the code step
-task plan --task TASK --spec FILE save the plan's parts, needs, paths, Outside the code and Checks; warns of overlaps
-task order --task TASK       the parts as waves or a chain
-task start --task TASK [--size-ok] cut each part's branch from the fresh start branch and prepare its working copy
+task plan --task TASK --spec FILE [--remove PLAN ...] save one plan file per repository step, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps
+task order --task TASK       the plans in order, with who drives each and its approval
+task start --task TASK [--plan PLAN] [--size-ok] cut each plan's branch, from the fresh start branch or the earlier plan it builds on, and prepare its working copy; run again for plans that waited
 task report --task TASK --state progress|ready|stopped --text WORDS record progress, ready to deliver, or stopped with a problem
 task where --task TASK [--env ENV] where the task is in every environment, read from Git and the forge
-task drive --task TASK [--to MEMBER] take over driving a task (or hand it to someone)
+task drive --task TASK [--plan PLAN] [--to MEMBER] take over driving a task or one plan (or hand it to someone)
 task overlaps --task TASK    other open tasks touching the same repositories and paths
 task claim --task TASK [--session ID] [--take-over] [--release] mark the task busy in this conversation
 task knowledge --task TASK   stamp knowledge.md as checked against the task branch tips now
@@ -43,7 +44,7 @@ check                        report every finding, each with what settles it
 
 sync                         share your task records, fast-forward the workspace, base branches and borrowed knowledge (never merges or resets)
 
-migrate [--confirm] [--author MEMBER] preview, then make one commit on its own branch moving a 2.6 workspace to schema 4
+migrate [--confirm] [--author MEMBER] preview, then make one commit on its own branch moving a 2.6 workspace to schema 4; on an early 3.0 workspace, split each plan.md into plan files
 
 version                      print the CLI version
 

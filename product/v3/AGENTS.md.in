@@ -17,8 +17,8 @@ install the pinned version and act on none of that output.
 ## The four nouns
 
 A person learns four words: **task** (one goal someone asked for, named
-member/slug), **intent** (what they get and how we will know), **plan** (one
-part per repository or service, with needs between parts) and **environment**
+member/slug), **intent** (what they get and how we will know), **plan** (how:
+one per repository step, each with its own branch and request, in order) and **environment**
 (production and the test environments the maintainer declared). Never make a
 person learn branch names, IDs or commands.
 
@@ -53,12 +53,13 @@ as agent-checked). A bare "ok" never records a check; the CLI refuses it.
 - Approval is the person's words, recorded with `task approve`. It is refused
   while any question has neither an answer nor an accepted suggestion. If the
   intent changes after approval, ask again.
-- Planning reads code and writes plan.md; it changes no code repository.
+- Planning reads code and writes the plan files; it changes no code repository.
 - "Plan and execute" (or "start") covers commits on the task's own branches,
   pushed so the work survives a fresh session (not with `keep_work: local`).
   It never covers a request, a merge or an environment.
 - Delivering to an environment covers pushing and opening one request per
-  repository into that environment's branch. It never covers merging. Merge
+  plan into that environment's branch, each once the plans before it are
+  there. It never covers merging. Merge
   only where `merge: agent` is set for that test environment, once the
   pipeline passes. **A person always merges production.**
 - Production is never the automatic next step. A change confirmed in a test
@@ -70,7 +71,7 @@ as agent-checked). A bare "ok" never records a check; the CLI refuses it.
   commit makes the confirmation stale and closes production again.
 - Never commit to a code repository outside the task's own branches. Never
   rebase a pushed branch, force push, reset, stash or discard work. Every task
-  commit carries the trailer line `Task: <member>/<slug>`.
+  commit carries the trailer lines `Task: <member>/<slug>` and `Plan: <plan>`.
 - Never build on code no task owns without a person's recorded decision
   (`task decide`).
 - No secrets in any record. Test accounts are a reference, never a value.
@@ -128,8 +129,9 @@ after an hour of quiet), or start a new task.
 
 Before executing, state the size in plain words. Suggest plan only, and wait
 for a yes before executing (`task start --size-ok`), when the work spans more
-than three repositories, includes a data migration, or has an
-operations-owned step outside the code.
+than three repositories, has many plans, includes a data migration, or has an
+operations-owned step outside the code. When one task holds several results,
+propose several tasks instead (cc-task).
 
 ## Working to the goal
 
@@ -142,8 +144,8 @@ nobody chose. Every branch, commit and working copy is kept.
 A conflict in meaning (two tasks want different behaviour) goes to the person
 as a plain question with options and a suggestion, never as a conflict marker.
 A conflict with a test environment is resolved on
-`cc/<member>/<slug>--to-<env>`; a conflict with production by merging the
-production branch into the task branch.
+`<the plan's branch>--to-<env>`; a conflict with production by merging the
+production branch into the plan's branch.
 
 ## Knowledge
 

@@ -22,13 +22,13 @@ func TestWhereLadder(t *testing.T) {
 	if s := w.state("maya/refund-limit", "staging", ""); s.State != "absent" {
 		t.Fatalf("committed, not requested: %+v", s)
 	}
-	w.forge.addPull(1, "cc/maya/refund-limit", "staging", tip, "", false, true)
+	w.forge.addPull(1, "cc/maya/refund-limit--p1", "staging", tip, "", false, true)
 	if s := w.state("maya/refund-limit", "staging", ""); s.State != "requested" {
 		t.Fatalf("open request: %+v", s)
 	}
-	m := w.merge("cc/maya/refund-limit", "staging", "merge")
+	m := w.merge("cc/maya/refund-limit--p1", "staging", "merge")
 	w.forge.requests = nil
-	w.forge.addPull(1, "cc/maya/refund-limit", "staging", tip, m, true, false)
+	w.forge.addPull(1, "cc/maya/refund-limit--p1", "staging", tip, m, true, false)
 	s := w.state("maya/refund-limit", "staging", "")
 	if s.State != "merged" || s.Running != "no" {
 		t.Fatalf("merged, no deploy yet: %+v", s)
@@ -58,22 +58,22 @@ func TestWhereSquashReadsMerged(t *testing.T) {
 	w := stagingWorld(t)
 	wt := w.readyTask("maya/sq", "shop", "services/api/**")
 	w.commit(wt, "maya/sq", "services/api/limit.txt", "5M\n")
-	w.merge("cc/maya/sq", "staging", "squash-trailer")
+	w.merge("cc/maya/sq--p1", "staging", "squash-trailer")
 	if s := w.state("maya/sq", "staging", ""); s.State != "merged" {
 		t.Fatalf("squash with trailer: %+v", s)
 	}
 	// A squash that dropped the trailer is found by the forge's merge commit.
 	wt2 := w.readyTask("maya/sq2", "shop", "services/web/**")
 	tip := w.commit(wt2, "maya/sq2", "services/web/page.txt", "hi\n")
-	m := w.merge("cc/maya/sq2", "staging", "squash")
-	w.forge.addPull(7, "cc/maya/sq2", "staging", tip, m, true, false)
+	m := w.merge("cc/maya/sq2--p1", "staging", "squash")
+	w.forge.addPull(7, "cc/maya/sq2--p1", "staging", tip, m, true, false)
 	if s := w.state("maya/sq2", "staging", ""); s.State != "merged" || !strings.Contains(s.Evidence, "request !7") {
 		t.Fatalf("squash via forge: %+v", s)
 	}
 	// With no forge record, the trial merge still finds it.
 	wt3 := w.readyTask("maya/sq3", "shop", "docs/**")
 	w.commit(wt3, "maya/sq3", "docs/a.txt", "a\n")
-	w.merge("cc/maya/sq3", "staging", "squash")
+	w.merge("cc/maya/sq3--p1", "staging", "squash")
 	if s := w.state("maya/sq3", "staging", ""); s.State != "merged" || !strings.Contains(s.Evidence, "trial merge") {
 		t.Fatalf("squash via trial merge: %+v", s)
 	}
@@ -83,7 +83,7 @@ func TestWhereResetRevertPromotion(t *testing.T) {
 	w := stagingWorld(t)
 	wt := w.readyTask("maya/r", "shop", "services/api/**")
 	w.commit(wt, "maya/r", "services/api/limit.txt", "5M\n")
-	m := w.merge("cc/maya/r", "staging", "merge")
+	m := w.merge("cc/maya/r--p1", "staging", "merge")
 	if s := w.state("maya/r", "staging", ""); s.State != "merged" {
 		t.Fatalf("merged: %+v", s)
 	}
@@ -99,7 +99,7 @@ func TestWhereResetRevertPromotion(t *testing.T) {
 		t.Fatalf("reset: %+v", s)
 	}
 	// Promotion: merged to staging, then staging promoted to main.
-	w.merge("cc/maya/r", "staging", "merge")
+	w.merge("cc/maya/r--p1", "staging", "merge")
 	w.merge("staging", "main", "merge")
 	if s := w.state("maya/r", "production", ""); s.State != "merged" {
 		t.Fatalf("promotion into production: %+v", s)
@@ -111,7 +111,7 @@ func TestWhereNoLoginAndNoDeployJob(t *testing.T) {
 	w.ok("env", "add", "staging", "--branch", "staging")
 	wt := w.readyTask("maya/n", "shop", "services/api/**")
 	w.commit(wt, "maya/n", "services/api/limit.txt", "5M\n")
-	w.merge("cc/maya/n", "staging", "merge")
+	w.merge("cc/maya/n--p1", "staging", "merge")
 	s := w.state("maya/n", "staging", "")
 	if s.State != "merged" || s.Running != "unknown" || !strings.Contains(s.Evidence, "no deploy job") {
 		t.Fatalf("no deploy job: %+v", s)
@@ -134,7 +134,7 @@ func TestWhereServicesPerProductionBranch(t *testing.T) {
 	w.fetchRepo()
 	wt := w.readyTask("maya/svc", "shop/api", "services/api/**")
 	w.commit(wt, "maya/svc", "services/api/limit.txt", "5M\n")
-	w.merge("cc/maya/svc", "release/api", "merge")
+	w.merge("cc/maya/svc--p1", "release/api", "merge")
 	if s := w.state("maya/svc", "production", "shop/api"); s.State != "merged" {
 		t.Fatalf("api in its own production branch: %+v", s)
 	}

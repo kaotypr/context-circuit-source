@@ -18,7 +18,7 @@ func TestKnowledgePerEnvironment(t *testing.T) {
 	if !strings.Contains(out, "No task is in staging") {
 		t.Fatalf("before landing:\n%s", out)
 	}
-	m := w.merge("cc/maya/limit", "staging", "merge")
+	m := w.merge("cc/maya/limit--p1", "staging", "merge")
 	w.forge.deploy("staging", "deploy-staging", m, "success")
 	w.fetchRepo()
 	w.tick(2 * 60e9)
@@ -56,7 +56,7 @@ func TestFoldExactlyOnce(t *testing.T) {
 		t.Fatalf("%s", e)
 	}
 	w.ok("task", "deliver", "--task", "maya/f", "--env", "production")
-	w.merge("cc/maya/f", "main", "merge")
+	w.merge("cc/maya/f--p1", "main", "merge")
 	w.fetchRepo()
 	w.tick(2 * 60e9)
 	// Live and unfolded: production answers already include it.

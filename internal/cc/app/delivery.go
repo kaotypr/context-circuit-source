@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 
 	"github.com/kaotypr/context-circuit-source/internal/cc/gitx"
@@ -16,7 +15,8 @@ import (
 
 func init() {
 	register(
-		command{name: "task deliver", usage: "--task TASK --env ENV", summary: "record the person's choice of environment and list the requests to open (one per repository)", run: taskDeliver},
+		command{name: "task deliver", usage: "--task TASK --env ENV", summary: "record the person's choice of environment and list the requests that can open now, one per plan in order; run again as plans arrive", run: taskDeliver},
+		command{name: "task replay", usage: "--task TASK --plan PLAN --env ENV", summary: "after an earlier plan in the same repository landed as a squash: put this plan's commits on top of it, on its --to-ENV branch", run: taskReplay},
 		command{name: "task confirm", usage: "--task TASK --env ENV --text WHAT-THEY-SAW [--accept-evidence] [--criterion C ...]", summary: "record \"it works\" for these exact commits, from what the person saw or their acceptance of the agent's test; a bare ok is refused", run: taskConfirm},
 		command{name: "task evidence", usage: "--task TASK --env ENV --text WHAT-THE-AGENT-RAN-AND-SAW", summary: "record the agent's own test in a test environment, for these exact commits, for the person to accept", run: taskEvidence},
 		command{name: "task land", usage: "--task TASK --env ENV", summary: "copy knowledge.md to knowledge/<env>/ once where shows the task merged there", run: taskLand},
@@ -35,6 +35,12 @@ type EnvOffer struct {
 	Open   bool   `json:"open"`
 	Reason string `json:"reason,omitempty"`
 	State  string `json:"state"`
+	// Ready are the plans whose request can open now; Waiting says what the
+	// others wait for. Started means delivery there was already asked for and
+	// some of it has arrived.
+	Ready   []string `json:"ready,omitempty"`
+	Waiting []Held   `json:"waiting,omitempty"`
+	Started bool     `json:"started,omitempty"`
 }
 
 func deliveryOffer(c *ctx, t *ws.Task) (*Result, error) {
@@ -46,7 +52,7 @@ func deliveryOffer(c *ctx, t *ws.Task) (*Result, error) {
 // reason, and suggests the next test environment. Production is never
 // suggested after a test environment: it opens, and waits to be asked.
 func deliveryOfferFrom(c *ctx, t *ws.Task, a where.Answer) (*Result, error) {
-	if t.Plan == nil || t.Closed() || t.Cancelled() {
+	if len(t.Plans) == 0 || t.Closed() || t.Cancelled() {
 		return nil, nil
 	}
 	me, _ := c.w.Active()
@@ -54,6 +60,11 @@ func deliveryOfferFrom(c *ctx, t *ws.Task, a where.Answer) (*Result, error) {
 	r := &Result{Data: offers}
 	var open []EnvOffer
 	for _, o := range offers {
+		for _, h := range o.Waiting {
+			if o.Started || o.Open && len(o.Ready) > 0 {
+				r.Say("In %s, %s waits: %s.", o.Env, h.Plan, h.Why)
+			}
+		}
 		if o.Open {
 			open = append(open, o)
 		} else if o.Reason != "" {
@@ -68,12 +79,21 @@ func deliveryOfferFrom(c *ctx, t *ws.Task, a where.Answer) (*Result, error) {
 	for _, o := range open {
 		label := "Deliver to " + o.Env
 		covers := "pushing and opening one request per repository into " + o.Env
+		if len(t.Plans) > 1 {
+			covers = "pushing and opening one request per plan into " + o.Env + ", in order, each once those before it are there"
+		}
+		if o.Started {
+			label = "Continue in " + o.Env + ": " + strings.Join(o.Ready, ", ")
+		}
 		if o.Env == ws.Production {
 			covers += ", and the knowledge fold once it is live"
 		}
 		n.Options = append(n.Options, Option{Label: label, Covers: covers})
-		if sug < 0 && o.Env != ws.Production {
+		if sug < 0 && (o.Env != ws.Production || o.Started) {
 			sug = len(n.Options) - 1
+			if o.Started {
+				n.Why = "the person already chose " + o.Env + ", and the plans before these are there"
+			}
 		}
 	}
 	if sug < 0 {
@@ -88,7 +108,7 @@ func deliveryOfferFrom(c *ctx, t *ws.Task, a where.Answer) (*Result, error) {
 			sug = 0
 			n.Why = "production is asked for, never the automatic next step"
 		}
-	} else {
+	} else if n.Why == "" {
 		n.Why = "the next test environment"
 	}
 	n.Suggested = sug
@@ -106,7 +126,16 @@ func envOffers(c *ctx, t *ws.Task, a where.Answer, me ws.Member) []EnvOffer {
 	tips := taskTips(c, t)
 	for _, env := range c.w.Config.Envs() {
 		o := EnvOffer{Env: env.Name, State: cells[env.Name].State}
+		o.Ready, o.Waiting = readyPlans(c, t, env, cells[env.Name])
+		o.Started = t.Log.Last("delivered", env.Name) != nil && anyThere(cells[env.Name])
 		reason := closedReason(c, t, env, cells, prod, tips, me)
+		if reason == "" && len(o.Ready) == 0 {
+			reason = heldText(o.Waiting)
+			if len(t.Plans) == 1 && len(o.Waiting) == 1 {
+				reason = o.Waiting[0].Why
+			}
+			o.Waiting = nil
+		}
 		if reason == "" {
 			o.Open = true
 		}
@@ -114,6 +143,165 @@ func envOffers(c *ctx, t *ws.Task, a where.Answer, me ws.Member) []EnvOffer {
 		res = append(res, o)
 	}
 	return res
+}
+
+func anyThere(e where.EnvAnswer) bool {
+	for _, cell := range e.Cells {
+		if where.Rank(cell.State) >= where.Rank(where.Merged) {
+			return true
+		}
+	}
+	return false
+}
+
+// readyPlans splits the plans not yet in an environment into those whose
+// request can open now and those that wait, in order.
+func readyPlans(c *ctx, t *ws.Task, env ws.Environment, ea where.EnvAnswer) (ready []string, waiting []Held) {
+	cells := map[string]where.Cell{}
+	for _, cell := range ea.Cells {
+		cells[cell.Plan] = cell
+	}
+	for _, p := range t.Plans {
+		cell := cells[p.Slug]
+		if where.Rank(cell.State) >= where.Rank(where.Merged) {
+			continue
+		}
+		if why := planWaits(c, t, p, env, cells); why != "" {
+			waiting = append(waiting, Held{p.Slug, why})
+			continue
+		}
+		ready = append(ready, p.Slug)
+	}
+	return ready, waiting
+}
+
+// planWaits says what one plan waits for before its request opens in env, or
+// "" when it can open.
+func planWaits(c *ctx, t *ws.Task, p *ws.Plan, env ws.Environment, cells map[string]where.Cell) string {
+	cell := cells[p.Slug]
+	if cell.Tip == "" {
+		return "it has no work yet"
+	}
+	if plansNeedApproval(c) && !p.Approved() {
+		return "it is not approved, or changed since approval"
+	}
+	for _, a := range p.After {
+		if why := notThere(cells[a], env); why != "" {
+			return why
+		}
+	}
+	dir := c.w.RepoPath(p.Repo())
+	for _, q := range t.StacksOn(c.w.Config, p) {
+		if tip := gitx.BranchTip(dir, t.PlanBranch(q)); tip != "" && !gitx.IsAncestor(dir, tip, cell.Tip) {
+			return "its branch lacks the latest commits of " + q.Slug + "; merge " + t.PlanBranch(q) + " into it first"
+		}
+	}
+	if replayOwed(c, t, p, env.Name, cell) {
+		return "an earlier plan landed in " + env.Name + " as a squash; run task replay --task " + t.Name.String() + " --plan " + p.Slug + " --env " + env.Name + " first, so this one lands on top of it"
+	}
+	if owed := planOutsideOwed(t, p, env.Name); len(owed) > 0 {
+		return "steps outside the code are owed: " + strings.Join(owed, ", ")
+	}
+	if cell.State == where.Requested {
+		return "its request is open and waits to be merged"
+	}
+	return ""
+}
+
+// replayOwed reports a stacked plan whose --to-env branch does not yet hold
+// its work on top of the squashed earlier plan.
+func replayOwed(c *ctx, t *ws.Task, p *ws.Plan, env string, cell where.Cell) bool {
+	dir := c.w.RepoPath(p.Repo())
+	envRef := gitx.BranchRef(dir, cell.Branch)
+	re := where.ReplayOf(c.w, t, p, dir, envRef, cell.Tip)
+	if !re.Needed || len(re.Own) == 0 {
+		return false
+	}
+	toEnv := gitx.BranchTip(dir, t.PlanEnvBranch(p, env))
+	return toEnv == "" || !gitx.Replayed(dir, re.Own, toEnv)
+}
+
+// taskReplay puts a plan's own commits on top of an environment's branch, on
+// the plan's --to-env branch, after an earlier plan landed there as a squash.
+func taskReplay(c *ctx, args []string) (*Result, error) {
+	fs := c.flags("task replay")
+	task := fs.String("task", "", "")
+	plan := fs.String("plan", "", "")
+	envName := fs.String("env", "", "")
+	if err := parse(fs, args); err != nil {
+		return nil, err
+	}
+	t, err := c.loadTask(*task)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.writable(t); err != nil {
+		return nil, err
+	}
+	p := t.Plan(*plan)
+	if p == nil {
+		return nil, fmt.Errorf("%s has no plan %q", t.Name, *plan)
+	}
+	env, ok := c.w.Config.Env(*envName)
+	if !ok {
+		return nil, fmt.Errorf("no environment %q", *envName)
+	}
+	target, ok := c.w.Config.Resolve(env.Name, ws.ParseUnit(p.Unit))
+	dir := c.w.RepoPath(p.Repo())
+	if !ok || dir == "" {
+		return nil, fmt.Errorf("%s cannot be read on this machine or has no branch for %s", p.Unit, env.Name)
+	}
+	if gitx.HasOrigin(dir) {
+		if err := gitx.Fetch(dir); err != nil {
+			return nil, err
+		}
+	}
+	envRef := gitx.BranchRef(dir, target.Branch)
+	re := where.ReplayOf(c.w, t, p, dir, envRef, where.PlanTip(c.w, t, p))
+	r := &Result{}
+	if !re.Needed || len(re.Own) == 0 {
+		r.Say("No replay is needed: deliver %s from its own branch.", p.Slug)
+		return r, nil
+	}
+	branch := t.PlanEnvBranch(p, env.Name)
+	wt, err := ensureWorktree(dir, c.w.Path(".worktrees", t.Name.Member, t.Name.Slug, p.Repo()+"--"+p.Slug+"--to-"+env.Name), branch, envRef)
+	if err != nil {
+		return nil, err
+	}
+	if !gitx.Clean(wt) {
+		return nil, fmt.Errorf("%s has unfinished work; settle it there first", rel(c, wt))
+	}
+	if !gitx.IsAncestor(dir, envRef, "refs/heads/"+branch) {
+		if _, err := gitx.Run(wt, "merge", "--quiet", "--no-edit", envRef); err != nil {
+			return nil, fmt.Errorf("merging %s into %s stopped; resolve it in %s, commit, and run this again: %w", target.Branch, branch, rel(c, wt), err)
+		}
+	}
+	for _, sha := range re.Own {
+		if gitx.Replayed(dir, []string{sha}, "refs/heads/"+branch) {
+			continue
+		}
+		if _, err := gitx.Run(wt, "cherry-pick", "-x", "--allow-empty", "--keep-redundant-commits", sha); err != nil {
+			return nil, fmt.Errorf("commit %s does not apply on %s; resolve it in %s, run git cherry-pick --continue, and run this again: %w", short(sha), target.Branch, rel(c, wt), err)
+		}
+	}
+	r.Data = map[string]string{"branch": branch, "worktree": wt}
+	r.Say("%s now sits on top of %s, on branch %s (working copy %s). Run its checks there, push it, then run task deliver again.", p.Slug, target.Branch, branch, rel(c, wt))
+	return r, nil
+}
+
+// notThere says why an earlier plan does not yet count as being in env.
+func notThere(cell where.Cell, env ws.Environment) string {
+	switch {
+	case where.Rank(cell.State) < where.Rank(where.Merged):
+		return fmt.Sprintf("%s is %s in %s", cell.Plan, cell.State, env.Name)
+	case cell.State == where.WaitRelease:
+		return cell.Plan + " is merged but not released yet"
+	case cell.State == where.Merged && cell.DeployJob && cell.Running == "no":
+		return cell.Plan + " is merged but not running yet"
+	case cell.State == where.Merged && cell.DeployJob:
+		return "whether " + cell.Plan + " is running could not be read"
+	}
+	return ""
 }
 
 func closedReason(c *ctx, t *ws.Task, env ws.Environment, cells map[string]where.EnvAnswer, prod ws.Environment, tips map[string]string, me ws.Member) string {
@@ -132,10 +320,7 @@ func closedReason(c *ctx, t *ws.Task, env ws.Environment, cells map[string]where
 	if allAtLeast(ea, where.Merged) && sameTips(ea, tips) {
 		return "already there"
 	}
-	if owed := outsideOwed(t, env.Name); len(owed) > 0 {
-		return "steps outside the code are owed: " + strings.Join(owed, ", ")
-	}
-	if t.Knowledge != nil && len(t.Knowledge.CheckedAgainst) > 0 && !sameMap(t.Knowledge.CheckedAgainst, tips) {
+	if t.Knowledge != nil && len(t.Knowledge.CheckedAgainst) > 0 && !t.SameTips(t.Knowledge.CheckedAgainst, tips) {
 		return "knowledge.md was last checked against earlier commits"
 	}
 	if env.Name != ws.Production {
@@ -175,14 +360,15 @@ func closedReason(c *ctx, t *ws.Task, env ws.Environment, cells map[string]where
 		}
 	}
 	if t.Intent.BoundTo != "" {
-		for _, u := range t.Plan.Units() {
+		for _, p := range t.Plans {
+			u := ws.ParseUnit(p.Unit)
 			dir := c.w.RepoPath(u.Repo)
 			pt, ok1 := c.w.Config.Resolve(ws.Production, u)
 			bt, ok2 := c.w.Config.Resolve(t.Intent.BoundTo, u)
 			if dir == "" || !ok1 || !ok2 {
 				continue
 			}
-			tip := tips[u.String()]
+			tip := tips[p.Slug]
 			base := gitx.BranchRef(dir, bt.Branch)
 			prodRef := gitx.BranchRef(dir, pt.Branch)
 			if tip == "" || base == "" || prodRef == "" {
@@ -211,34 +397,19 @@ func allAtLeast(ea where.EnvAnswer, state string) bool {
 
 func sameTips(ea where.EnvAnswer, tips map[string]string) bool {
 	for _, c := range ea.Cells {
-		if c.State == where.Older || (c.Tip != "" && tips[c.Unit] != c.Tip) {
+		if c.State == where.Older || (c.Tip != "" && tips[c.Plan] != c.Tip) {
 			return false
 		}
 	}
 	return true
 }
 
-func sameMap(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
-// outsideOwed lists the plan's Outside the code steps not settled for env.
+// planOutsideOwed lists a plan's steps outside the code not settled for env.
 // Production shows its own items again: a step settled for a test
 // environment is still owed in production.
-func outsideOwed(t *ws.Task, env string) []string {
-	if t.Plan == nil {
-		return nil
-	}
+func planOutsideOwed(t *ws.Task, p *ws.Plan, env string) []string {
 	var owed []string
-	for _, o := range t.Plan.Outside {
+	for _, o := range p.Outside {
 		applies := len(o.Envs) == 0
 		for _, e := range o.Envs {
 			if e == env {
@@ -266,6 +437,7 @@ func outsideOwed(t *ws.Task, env string) []string {
 
 // Request is a request the agent opens for a delivery.
 type Request struct {
+	Plan   string `json:"plan"`
 	Repo   string `json:"repo"`
 	Unit   string `json:"unit"`
 	Source string `json:"source"`
@@ -299,43 +471,50 @@ func taskDeliver(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	a := c.reader().Task(t)
+	var offer EnvOffer
 	for _, o := range envOffers(c, t, a, me) {
-		if o.Env == env.Name && !o.Open {
-			return nil, fmt.Errorf("%s is closed: %s", env.Name, o.Reason)
+		if o.Env == env.Name {
+			offer = o
 		}
 	}
-	w, _ := waves(t.Plan.Parts)
+	if !offer.Open {
+		return nil, fmt.Errorf("%s is closed: %s", env.Name, offer.Reason)
+	}
+	w, _ := ws.PlanWaves(t.Plans)
 	order := map[string]int{}
 	for i, wave := range w {
-		for _, id := range wave {
-			order[id] = i + 1
+		for _, s := range wave {
+			order[s] = i + 1
 		}
 	}
 	var reqs []Request
 	seen := map[string]bool{}
-	for _, p := range t.Plan.Parts {
+	for _, slug := range offer.Ready {
+		p := t.Plan(slug)
 		u := ws.ParseUnit(p.Unit)
 		tg, _ := c.w.Config.Resolve(env.Name, u)
-		key := u.Repo + "->" + tg.Branch
+		source := t.PlanBranch(p)
+		dir := c.w.RepoPath(u.Repo)
+		if eb := t.PlanEnvBranch(p, env.Name); dir != "" && gitx.BranchRef(dir, eb) != "" && (env.Name != ws.Production || len(t.StacksOn(c.w.Config, p)) > 0) {
+			source = eb
+		}
+		key := u.Repo + " " + source + " " + tg.Branch
 		if seen[key] {
-			continue
+			continue // carried-over plans may share one branch
 		}
 		seen[key] = true
-		source := t.Name.Branch()
-		dir := c.w.RepoPath(u.Repo)
-		if env.Name != ws.Production && dir != "" && gitx.BranchRef(dir, t.Name.EnvBranch(env.Name)) != "" {
-			source = t.Name.EnvBranch(env.Name)
-		}
 		merge := "a teammate merges"
 		if env.Name == ws.Production {
 			merge = "a person merges; the agent never merges production"
 		} else if env.Merge == "agent" {
 			merge = "the agent merges once the pipeline passes"
 		}
-		body := requestBody(t)
-		reqs = append(reqs, Request{Repo: u.Repo, Unit: u.String(), Source: source, Target: tg.Branch, Title: t.Intent.Title, Body: body, Order: order[p.ID], Merge: merge})
+		title := t.Intent.Title
+		if len(t.Plans) > 1 {
+			title += ": " + lowerFirst(p.Title())
+		}
+		reqs = append(reqs, Request{Plan: p.Slug, Repo: u.Repo, Unit: u.String(), Source: source, Target: tg.Branch, Title: title, Body: requestBody(t, p), Order: order[p.Slug], Merge: merge})
 	}
-	sort.SliceStable(reqs, func(i, j int) bool { return reqs[i].Order < reqs[j].Order })
 	unlock, err := c.w.Lock()
 	if err != nil {
 		return nil, err
@@ -349,8 +528,11 @@ func taskDeliver(c *ctx, args []string) (*Result, error) {
 	for _, q := range reqs {
 		r.Say("  %s: %s -> %s (%s)", q.Repo, q.Source, q.Target, q.Merge)
 	}
-	if len(w) > 1 {
-		r.Say("Merge in this order, because later parts need earlier ones.")
+	for _, h := range offer.Waiting {
+		r.Say("%s waits: %s.", h.Plan, h.Why)
+	}
+	if len(offer.Waiting) > 0 {
+		r.Say("Once those are settled, run task deliver again for the next request; the choice of %s covers every plan.", env.Name)
 	}
 	r.Say("Say \"in review\" while a request is open, \"delivered\" only when it is running, and \"checked\" only when confirmed.")
 	saveTask(c, r, t, "task: deliver "+t.Name.String()+" to "+env.Name)
@@ -359,29 +541,47 @@ func taskDeliver(c *ctx, args []string) (*Result, error) {
 
 // requestBody is a request's description, written out from the task's own
 // text: reviewers may have no access to the workspace's records.
-func requestBody(t *ws.Task) string {
+func requestBody(t *ws.Task, p *ws.Plan) string {
 	var b strings.Builder
 	b.WriteString(t.Intent.Title + "\n")
-	if s := mdSection(t.IntentBody, "Goal"); s != "" {
-		b.WriteString("\n## Goal\n\n" + s + "\n")
-	}
-	if s := mdSection(t.IntentBody, "Success criteria"); s != "" {
-		b.WriteString("\n## Success criteria\n\n" + s + "\n")
-	}
-	var checks []string
-	if t.Plan != nil {
-		for _, ch := range t.Plan.Checks {
-			checks = append(checks, fmt.Sprintf("- %s: `%s`", ch.ID, ch.Run))
+	section := func(title, text string) {
+		if text != "" {
+			b.WriteString("\n## " + title + "\n\n" + text + "\n")
 		}
 	}
-	if s := mdSection(t.PlanBody, "Checks"); s != "" {
+	section("Goal", mdSection(t.IntentBody, "Goal"))
+	if len(t.Plans) > 1 {
+		var lines []string
+		for _, q := range t.Plans {
+			line := "- " + q.Title() + " (" + q.Unit + ")"
+			if q == p {
+				line = "- **" + q.Title() + "** (" + q.Unit + "): this request"
+			}
+			lines = append(lines, line)
+		}
+		section("In order", strings.Join(lines, "\n"))
+	}
+	for _, h := range []string{"Changes", "Why", "Risks"} {
+		section(h, mdSection(p.Body, h))
+	}
+	section("Success criteria", mdSection(t.IntentBody, "Success criteria"))
+	var checks []string
+	for _, ch := range append(append([]ws.Check{}, p.Checks...), t.Intent.Checks...) {
+		checks = append(checks, fmt.Sprintf("- %s: `%s`", ch.ID, ch.Run))
+	}
+	if s := mdSection(p.Body, "Checks"); s != "" {
 		checks = append(checks, s)
 	}
-	if len(checks) > 0 {
-		b.WriteString("\n## Checks\n\n" + strings.Join(checks, "\n") + "\n")
-	}
-	b.WriteString("\nTask: " + t.Name.String() + "\n")
+	section("Checks", strings.Join(checks, "\n"))
+	b.WriteString("\nTask: " + t.Name.String() + "\nPlan: " + p.Slug + "\n")
 	return b.String()
+}
+
+func lowerFirst(s string) string {
+	if len(s) > 1 && s[1] >= 'a' && s[1] <= 'z' {
+		return strings.ToLower(s[:1]) + s[1:]
+	}
+	return s
 }
 
 var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
@@ -451,7 +651,7 @@ func taskConfirm(c *ctx, args []string) (*Result, error) {
 		if proof == nil {
 			return nil, fmt.Errorf("the agent has recorded no test in %s; it records one with task evidence first", env.Name)
 		}
-		if !sameMap(proof.Tips, tips) {
+		if !t.SameTips(proof.Tips, tips) {
 			return nil, fmt.Errorf("the agent's test in %s was for earlier commits; it needs testing again before it can be accepted", env.Name)
 		}
 		ev.Basis, ev.Ref = "agent-checked", proof.At
@@ -504,11 +704,11 @@ func deployedIn(c *ctx, t *ws.Task, env, what string) error {
 		for _, cell := range e.Cells {
 			switch {
 			case cell.State == where.DeployFail:
-				return fmt.Errorf("%s: the deploy job %s failed, so what was tried is not this change", cell.Unit, cell.Job)
+				return fmt.Errorf("%s: the deploy job %s failed, so what was tried is not this change", cellName(e, cell), cell.Job)
 			case where.Rank(cell.State) < where.Rank(where.Merged) && cell.State != where.Older:
-				return fmt.Errorf("%s is %s in %s; it can be %s once it is there", cell.Unit, cell.State, env, what)
+				return fmt.Errorf("%s is %s in %s; it can be %s once it is there", cellName(e, cell), cell.State, env, what)
 			case cell.State == where.Older:
-				return fmt.Errorf("%s holds an earlier version in %s; deliver the latest first", cell.Unit, env)
+				return fmt.Errorf("%s holds an earlier version in %s; deliver the latest first", cellName(e, cell), env)
 			}
 		}
 	}
@@ -519,7 +719,7 @@ func deployedIn(c *ctx, t *ws.Task, env, what string) error {
 // recorded its own test for these commits, the person may accept it.
 func doesItWork(c *ctx, t *ws.Task, env string) *Next {
 	n := &Next{Offer: "Does it work?", NoSuggestion: true, Options: []Option{{Label: "Tell me what you saw", Covers: "task confirm --text WHAT-YOU-SAW"}}}
-	if ev := t.Log.Last("evidence", env); ev != nil && sameMap(ev.Tips, taskTips(c, t)) {
+	if ev := t.Log.Last("evidence", env); ev != nil && t.SameTips(ev.Tips, taskTips(c, t)) {
 		n.Options = append(n.Options, Option{Label: "Accept the agent's test", Covers: "task confirm --accept-evidence --text YOUR-WORDS, recorded as agent-checked"})
 	}
 	return n
@@ -739,16 +939,14 @@ func stampNote(c *ctx, path string, t *ws.Task) error {
 		head = map[string]any{}
 	}
 	confirmed := map[string]string{}
-	if t.Plan != nil {
-		for _, u := range t.Plan.Units() {
-			dir := c.w.RepoPath(u.Repo)
-			pt, ok := c.w.Config.Resolve(ws.Production, u)
-			if dir == "" || !ok {
-				continue
-			}
-			if ref := gitx.BranchRef(dir, pt.Branch); ref != "" {
-				confirmed[u.Repo] = gitx.Resolve(dir, ref)
-			}
+	for _, u := range t.Units() {
+		dir := c.w.RepoPath(u.Repo)
+		pt, ok := c.w.Config.Resolve(ws.Production, u)
+		if dir == "" || !ok {
+			continue
+		}
+		if ref := gitx.BranchRef(dir, pt.Branch); ref != "" {
+			confirmed[u.Repo] = gitx.Resolve(dir, ref)
 		}
 	}
 	head["confirmed"] = confirmed
@@ -800,7 +998,9 @@ func taskCancel(c *ctx, args []string) (*Result, error) {
 	var acts []action
 	for _, e := range a.Envs {
 		env, _ := c.w.Config.Env(e.Env)
-		for _, cell := range e.Cells {
+		// Last in, first out: a later plan may build on an earlier one.
+		for i := len(e.Cells) - 1; i >= 0; i-- {
+			cell := e.Cells[i]
 			if e.Env == ws.Production && where.Rank(cell.State) >= where.Rank(where.Merged) {
 				return &Result{Lines: []string{fmt.Sprintf("%s is live in production, so it cannot be cancelled. It can be undone with a new task that reverts it.", t.Intent.Title)},
 					Next: &Next{Offer: "Create the undo task, going to the first test environment like any change?", Options: []Option{{Label: "Yes", Covers: "task undo"}, {Label: "No"}}}}, nil
@@ -881,7 +1081,8 @@ func taskUndo(c *ctx, args []string) (*Result, error) {
 		if e.Env != ws.Production {
 			continue
 		}
-		for _, cell := range e.Cells {
+		for i := len(e.Cells) - 1; i >= 0; i-- { // last in, first out
+			cell := e.Cells[i]
 			if where.Rank(cell.State) >= where.Rank(where.Merged) {
 				live = true
 				commits = append(commits, cell.Unit+"@"+cell.Point)

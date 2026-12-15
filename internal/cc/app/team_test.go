@@ -54,7 +54,7 @@ func TestPlanSizeAndOverlap(t *testing.T) {
 	}
 	w.ok("task", "approve", "--task", "rina/b", "--text", "ok", "--proceed", "execute")
 	spec := filepath.Join(w.dir, "b.yaml")
-	os.WriteFile(spec, []byte("parts:\n  - id: api\n    unit: shop\n    paths: [services/api/handlers/**]\noutside:\n  - id: cfg\n    what: set CUTOFF=15:00\n    owner: operations\n    envs: [production]\nmigration: true\n"), 0o644)
+	os.WriteFile(spec, []byte("plans:\n  - plan: api\n    repo: shop\n    paths: [services/api/handlers/**]\n    migration: true\n    outside:\n      - id: cfg\n        what: set CUTOFF=15:00\n        owner: operations\n        envs: [production]\n"), 0o644)
 	out := w.ok("task", "plan", "--task", "rina/b", "--spec", spec)
 	if !strings.Contains(out, "Overlap: maya/a") || !strings.Contains(out, "combine the two at delivery") {
 		t.Fatalf("overlap warning:\n%s", out)

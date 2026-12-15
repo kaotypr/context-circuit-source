@@ -93,7 +93,7 @@ func envChanges(c *ctx, env string, rd *where.Reader) []Change {
 	var res []Change
 	for _, n := range names {
 		t, err := c.w.LoadTask(n)
-		if err != nil || t.Plan == nil || t.Log.CompletedAt != "" || t.Cancelled() || t.Closed() {
+		if err != nil || len(t.Plans) == 0 || t.Log.CompletedAt != "" || t.Cancelled() || t.Closed() {
 			continue
 		}
 		a := rd.Task(t)
@@ -296,12 +296,23 @@ func check(c *ctx, args []string) (*Result, error) {
 				findings = append(findings, Finding{Kind: "warn", Subject: subject, Text: fmt.Sprintf("question %d has no suggestion", q.N), Settle: "add a Suggested: line"})
 			}
 		}
-		if t.Plan == nil {
+		if len(t.Plans) == 0 {
 			continue
+		}
+		if t.HasLegacyPlan() {
+			findings = append(findings, Finding{Kind: "warn", Subject: subject, Text: "plan.md is the older form; each plan has its own file now", Settle: "run migrate"})
+		}
+		if _, err := ws.PlanWaves(t.Plans); err != nil {
+			findings = append(findings, Finding{Kind: "refuse", Subject: subject, Text: err.Error()})
+		}
+		for _, p := range t.Plans {
+			if problem := t.PlanFileProblem(p); problem != "" {
+				findings = append(findings, Finding{Kind: "warn", Subject: subject, Text: problem, Settle: "run task plan with the same plans, which renames the file"})
+			}
 		}
 		a := rd.Task(t)
 		tips := taskTips(c, t)
-		if t.Knowledge != nil && len(t.Knowledge.CheckedAgainst) > 0 && !sameMap(t.Knowledge.CheckedAgainst, tips) {
+		if t.Knowledge != nil && len(t.Knowledge.CheckedAgainst) > 0 && !t.SameTips(t.Knowledge.CheckedAgainst, tips) {
 			findings = append(findings, Finding{Kind: "warn", Subject: subject, Text: "knowledge.md may be stale: the branch moved past the commits it was checked against", Settle: "update knowledge.md and run task knowledge"})
 		}
 		for _, e := range a.Envs {

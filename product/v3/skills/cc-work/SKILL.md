@@ -1,6 +1,6 @@
 ---
 name: cc-work
-description: Plan a task from real code (one part per repository or service, with needs, paths, Outside the code and Checks), then work to the goal in the task's own branches with the fix loop.
+description: Plan a task from real code (one plan file per repository step, each with its own branch and request, in order), then work to the goal in the plans' own branches with the fix loop.
 ---
 
 # Plan and work
@@ -10,32 +10,42 @@ description: Plan a task from real code (one part per repository or service, wit
 1. Read the flow note `knowledge/production/git-flow/<repo>.md` and the code
    on each start branch (`repo clone --id R` first when a repository is not on
    this machine).
-2. Write `plan.md`'s body: per part, what changes and why; Outside the code
-   (configuration, secrets, migrations, feature flags, each with an owner:
-   person, operations, or the agent through a configuration repository);
-   Checks (end-to-end suite, a script in the task folder, an HTTP call);
-   Decisions taken (technical choices, for engineers).
-3. Save the structure with `task plan --task T --spec FILE`, a YAML file:
+2. Split the work into plans. One plan is one repository (or service), one
+   branch and one request. A repository that must change again after another
+   one gets a second plan (add a field, use it elsewhere, remove the old one).
+   Name each plan for what it does, in two to four words
+   (`remove-old-field`), never for its repository.
+3. Save them with `task plan --task T --spec FILE`, a YAML file:
 
    ```yaml
-   parts:
-     - id: api
-       unit: pickup-platform/api   # repo, or repo/service
+   plans:
+     - plan: add-limit
+       repo: pickup-platform/api     # repo, or repo/service
        paths: [services/api/**]
-     - id: worker
-       unit: pickup-platform/worker
-       needs: [api]
-   outside:
-     - id: limit
-       what: set REASSIGN_LIMIT=3
-       owner: operations
-       envs: [staging, production]
-   checks:
+       outside:                      # steps outside the code
+         - id: limit
+           what: set REASSIGN_LIMIT=3
+           owner: operations         # person, operations or agent
+           envs: [staging, production]
+       checks:
+         - id: unit
+           run: make test
+       migration: true               # only for a data migration
+     - plan: use-limit
+       repo: pickup-platform/worker
+       after: [add-limit]
+       driver: rina                  # only when someone else does this one
+   checks:                           # the whole result, across every plan
      - id: e2e
        run: make e2e
-   migration: true
    ```
 
+   `after` is the only order. The CLI writes
+   `plans/NN-<repo>--<plan>.md`; NN follows `after`, and plans that can run
+   together share a number. Never rename or number a file yourself. To change
+   the plans, run it again with all of them; `--remove PLAN` takes one away.
+   Then write each file's body: Changes, Why, Risks, as detailed as an
+   engineer needs to review that repository alone.
 4. Write `knowledge.md` (see AGENTS.md) and run `task knowledge` once there is
    a branch.
 5. If the CLI reports an overlap, ask its next block in plain words (suggested:
@@ -43,19 +53,27 @@ description: Plan a task from real code (one part per repository or service, wit
 6. Ask during planning only questions whose answer changes what the person
    gets; record answers with `task decide`.
 
-With plan only, present the plan and offer a draft workspace request so
-engineers can comment on intent.md and plan.md line by line. Wait for "start".
+With plan only, present the plans in order (`task order`) and offer a draft
+workspace request so engineers can comment line by line on the intent and on
+the plan for their repository. Wait for "start".
+
+Where the workspace sets `plan_approval: required`, each plan also needs its
+own yes: `task approve --task T --plan PLAN --text "THEIR WORDS"`. A plan
+waiting for it does not hold up the others, and editing it asks again.
 
 ## Work
 
 1. `task start --task T` (add `--size-ok` only after the person's yes above
-   the size limit). It cuts each branch from the freshly fetched start branch
-   and prepares working copies under `.worktrees/`. Say the shape it reports
-   (parts at the same time, or in order); never ask it.
-2. Work in each working copy. Every commit message ends with the trailer
-   `Task: <member>/<slug>`. Push each branch after committing unless the
-   workspace sets `keep_work: local`. Independent parts in one repository
-   merge back into the task branch when both finish.
+   the size limit). It cuts each plan's branch from the freshly fetched start
+   branch and prepares working copies under `.worktrees/`. A second plan in
+   the same repository starts from the earlier plan's branch, so it waits: run
+   `task start` again once that work is done. Say the order it reports; never
+   ask it.
+2. Work in each working copy, following its plan. Every commit message ends
+   with two trailer lines, `Task: <member>/<slug>` and `Plan: <plan>`. Push
+   each branch after committing unless the workspace sets `keep_work: local`.
+   If an earlier plan in the same repository gains commits later, merge its
+   branch into the later plan's branch.
 3. Run the repository's checks and compare with each success criterion.
    Record progress with `task report --state progress`.
 4. Fix what falls short. Stop with options, and `task report --state

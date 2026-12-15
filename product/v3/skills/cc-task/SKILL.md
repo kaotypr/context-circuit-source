@@ -29,6 +29,16 @@ committed or shared, even with sharing on, until `task share --task T`.
 Status and the task list show it as kept local. Never block pushes another
 way.
 
+## Too big for one task
+
+One task is one result a person can check at once. When the request holds
+several, or would take weeks, say so before writing anything, and ask about
+scope first: who it is for, what the first release includes, what is out.
+Give these questions no suggested answer, so a bare "ok" cannot approve a
+guess. Then propose separate tasks in order, the smallest useful one first,
+and write only that one; link a later one with `--builds-on` when it needs
+unreleased code.
+
 ## Writing intent.md
 
 Write the body below the front matter, in the member's language:

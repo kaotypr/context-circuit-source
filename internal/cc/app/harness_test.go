@@ -217,10 +217,10 @@ func (w *world) readyTask(name, unit, paths string) string {
 	w.write("tasks/"+name+"/intent.md", front+body)
 	w.ok("task", "approve", "--task", name, "--text", "ok", "--proceed", "execute", "--accept-all")
 	spec := filepath.Join(w.dir, strings.ReplaceAll(name, "/", "-")+".yaml")
-	os.WriteFile(spec, []byte(fmt.Sprintf("parts:\n  - id: p1\n    unit: %s\n    paths: [%s]\n", unit, paths)), 0o644)
+	os.WriteFile(spec, []byte(fmt.Sprintf("plans:\n  - plan: p1\n    repo: %s\n    paths: [%s]\n", unit, paths)), 0o644)
 	w.ok("task", "plan", "--task", name, "--spec", spec)
 	w.ok("task", "start", "--task", name)
-	return filepath.Join(w.ws, ".worktrees", name, "shop")
+	return filepath.Join(w.ws, ".worktrees", name, "shop--p1")
 }
 
 func (w *world) front(name string) string {
@@ -240,7 +240,7 @@ func (w *world) commit(wt, task, file, content string) string {
 	os.WriteFile(filepath.Join(wt, file), []byte(content), 0o644)
 	git(w.t, wt, "add", ".")
 	git(w.t, wt, "commit", "--quiet", "-m", "change "+file+"\n\nTask: "+task)
-	git(w.t, wt, "push", "--quiet", "origin", "HEAD:refs/heads/cc/"+task)
+	git(w.t, wt, "push", "--quiet", "origin", "HEAD:refs/heads/"+git(w.t, wt, "branch", "--show-current"))
 	return git(w.t, wt, "rev-parse", "HEAD")
 }
 

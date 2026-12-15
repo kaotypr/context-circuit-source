@@ -18,7 +18,7 @@ import (
 )
 
 func init() {
-	register(command{name: "migrate", usage: "[--confirm] [--author MEMBER]", summary: "preview, then make one commit on its own branch moving a 2.6 workspace to schema 4", run: migrate, noWorkspace: true})
+	register(command{name: "migrate", usage: "[--confirm] [--author MEMBER]", summary: "preview, then make one commit on its own branch moving a 2.6 workspace to schema 4; on an early 3.0 workspace, split each plan.md into plan files", run: migrate, noWorkspace: true})
 }
 
 type v2Config struct {
@@ -86,7 +86,7 @@ func migrate(c *ctx, args []string) (*Result, error) {
 		return nil, fmt.Errorf("workspace.yaml: %w", err)
 	}
 	if old.Version == ws.Schema {
-		return &Result{Lines: []string{"This workspace is already schema 4."}}, nil
+		return splitPlanFiles(c, *confirm)
 	}
 	if old.Version != 3 {
 		return nil, fmt.Errorf("migrate moves schema 3 (Context Circuit 2.x) to 4; this workspace is schema %d", old.Version)
@@ -390,30 +390,9 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		b, _ := ws.Encode(in, body)
 		m.writes[dir+"/intent.md"] = b
 		if len(plans) > 0 {
-			pl := ws.Plan{Task: n.String()}
-			var pbody strings.Builder
-			pbody.WriteString("# Plan: " + lead.title + "\n")
-			sort.Slice(plans, func(i, j int) bool { return plans[i].ID < plans[j].ID })
-			for _, p := range plans {
-				repos := p.Repositories
-				if len(repos) == 0 {
-					repos = []string{""}
-				}
-				for i, repo := range repos {
-					id := p.ID
-					if len(repos) > 1 {
-						id = fmt.Sprintf("%s-%d", p.ID, i+1)
-					}
-					part := ws.Part{ID: id, Unit: repo, Needs: p.DependsOn}
-					if repo != "" && branchExists(root, cfg, repo, "cc/"+p.ID+"/"+repo) {
-						part.Branch = "cc/" + p.ID + "/" + repo
-					}
-					pl.Parts = append(pl.Parts, part)
-				}
-				pbody.WriteString("\n## Part " + p.ID + "\n\n" + strings.TrimSpace(p.body) + "\n")
+			for name, data := range migratePlans(root, cfg, plans) {
+				m.writes[dir+"/plans/"+name] = data
 			}
-			b, _ := ws.Encode(pl, pbody.String())
-			m.writes[dir+"/plan.md"] = b
 		}
 		lg := ws.Log{Task: n.String(), Driver: owner, CompletedAt: completedAt, Events: []ws.Event{{Kind: "migrated", At: lead.CreatedAt, Text: "carried over from 2.6 as " + strings.Join(aliases, ", ")}}}
 		if archived {
@@ -438,7 +417,7 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		}
 	}
 	if tasks > 0 {
-		m.say("%d intent(s) and their plans become tasks under tasks/<author>/<slug>/; each plan becomes a part, its dependencies become needs, and old IDs stay as aliases", tasks)
+		m.say("%d intent(s) and their plans become tasks under tasks/<author>/<slug>/; each plan becomes a file under the task's plans/, its dependencies become after lines, and old IDs stay as aliases", tasks)
 		if done > 0 {
 			m.say("%d of them were completed in 2.6 and become closed tasks under tasks/_archive/, with their completion time in the log", done)
 		}
@@ -449,7 +428,7 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		}
 	}
 	m.say(".context-circuit/ids is removed; member.local.yaml and repositories.local.yaml move to .local/ on each machine")
-	m.say("in-flight cc/<plan>/<repo> branches stay where they are and are recorded on their part")
+	m.say("in-flight cc/<plan>/<repo> branches stay where they are and are recorded on their plan")
 	m.review = filesToReview(root, m, v3files)
 	return m, nil
 }
@@ -783,4 +762,136 @@ func removeEmptyDirs(dir string) bool {
 		return os.Remove(dir) == nil
 	}
 	return false
+}
+
+// migratePlans turns an intent's 2.6 plans into plan files, one per plan and
+// repository. Each keeps its old id in was, and its old branch when that
+// branch exists.
+func migratePlans(root string, cfg *ws.Config, plans []*v2Record) map[string][]byte {
+	sort.Slice(plans, func(i, j int) bool { return plans[i].ID < plans[j].ID })
+	used := map[string]bool{}
+	unique := func(slug string) string {
+		if len(slug) > 56 {
+			slug = strings.TrimRight(slug[:56], "-")
+		}
+		if ws.ValidID("plan", slug) != nil {
+			slug = "plan"
+		}
+		res := slug
+		for i := 2; used[res]; i++ {
+			res = fmt.Sprintf("%s-%d", slug, i)
+		}
+		used[res] = true
+		return res
+	}
+	t := &ws.Task{}
+	byID := map[string][]string{}
+	var deps [][]string
+	for _, p := range plans {
+		repos := p.Repositories
+		if len(repos) == 0 {
+			repos = []string{""}
+		}
+		for _, repo := range repos {
+			pl := &ws.Plan{Unit: repo, Was: p.ID, Body: strings.TrimSpace(p.body) + "\n"}
+			slug := p.slug
+			if len(repos) > 1 {
+				slug += "-" + repo
+			}
+			pl.Slug = unique(slug)
+			if repo != "" && branchExists(root, cfg, repo, "cc/"+p.ID+"/"+repo) {
+				pl.Branch = "cc/" + p.ID + "/" + repo
+			}
+			byID[p.ID] = append(byID[p.ID], pl.Slug)
+			t.Plans = append(t.Plans, pl)
+			deps = append(deps, p.DependsOn)
+		}
+	}
+	for i, pl := range t.Plans {
+		var elsewhere []string
+		for _, d := range deps[i] {
+			if slugs, ok := byID[d]; ok && d != pl.Was {
+				pl.After = append(pl.After, slugs...)
+			} else {
+				elsewhere = append(elsewhere, d)
+			}
+		}
+		if len(elsewhere) > 0 {
+			pl.Body += "\nIn Context Circuit 2.6 this also depended on " + strings.Join(elsewhere, ", ") + ", which belongs to another task.\n"
+		}
+	}
+	waves, err := ws.PlanWaves(t.Plans)
+	if err != nil { // a loop in the old records: keep the plans, drop the order
+		var all []string
+		for _, pl := range t.Plans {
+			pl.Body += "\nIn Context Circuit 2.6 this depended on " + strings.Join(pl.After, ", ") + ", in a loop.\n"
+			pl.After = nil
+			all = append(all, pl.Slug)
+		}
+		waves = [][]string{all}
+	}
+	res := map[string][]byte{}
+	for i, wave := range waves {
+		for _, slug := range wave {
+			pl := t.Plan(slug)
+			data, _ := ws.Encode(pl, pl.Body)
+			res[ws.PlanFileName(i+1, pl)] = data
+		}
+	}
+	return res
+}
+
+// splitPlanFiles moves a schema 4 workspace made by an early 3.0 build from
+// one plan.md per task to one file per plan.
+func splitPlanFiles(c *ctx, confirm bool) (*Result, error) {
+	root, err := c.root()
+	if err != nil {
+		return nil, err
+	}
+	w, err := ws.Open(root)
+	if err != nil {
+		return nil, err
+	}
+	names, err := w.ListTasks(true)
+	if err != nil {
+		return nil, err
+	}
+	var old []*ws.Task
+	for _, n := range names {
+		t, err := w.LoadTask(n)
+		if err != nil {
+			return nil, err
+		}
+		if t.HasLegacyPlan() {
+			old = append(old, t)
+		}
+	}
+	r := &Result{}
+	if len(old) == 0 {
+		r.Say("This workspace is already schema 4.")
+		return r, nil
+	}
+	r.Say("This workspace is schema 4, with %s still holding one plan.md. Each part becomes its own file under plans/:", count(len(old), "task"))
+	for _, t := range old {
+		r.Say("  %s: %s", t.Name, count(len(t.Plans), "plan"))
+	}
+	if !confirm {
+		r.Say("Nothing is changed yet; run migrate --confirm to do it.")
+		return r, nil
+	}
+	if gitx.IsRepo(root) && !gitx.Clean(root) {
+		return nil, errors.New("the workspace has uncommitted changes; commit or put them aside, and run migrate again")
+	}
+	unlock, err := w.Lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	for _, t := range old {
+		if err := t.SavePlans(); err != nil {
+			return nil, err
+		}
+	}
+	r.Say("Done. Review the change and commit it; work under way keeps its branches.")
+	return r, nil
 }
