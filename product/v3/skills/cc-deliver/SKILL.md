@@ -52,6 +52,14 @@ using the try address and the accounts reference (never a password). In a
 test environment you may drive a browser where the host has one; never in
 production. Ask "Does it work?" with no suggested answer.
 
+Offer to test it yourself in a test environment. When you have, record what
+you ran and saw with `task evidence --task T --env ENV --text "..."`, show
+the person the same evidence, and ask "Does it work?": they may accept your
+test in their own words (`task confirm --accept-evidence --text "..."`,
+recorded as agent-checked) or try it themselves and say what they saw. A
+bare yes is refused, and a test of earlier commits cannot be accepted: test
+again after new commits.
+
 ## Test secrets
 
 Logins, tokens and other values for trying work live in the workspace vault:

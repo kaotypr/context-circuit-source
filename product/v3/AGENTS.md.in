@@ -41,8 +41,10 @@ option and why. Say only what you can prove: who checks each criterion
 ("you check" or "I check"), and when you have not read some code.
 
 **The one exception:** "Does it work?" after a delivery has no suggested
-answer. Only an answer that states what the person saw is recorded with
-`task confirm`; a bare "ok" never records a check, and the CLI refuses it.
+answer. A check is recorded with `task confirm` only from the person's own
+words: what they saw, or, after you tested it yourself and recorded that with
+`task evidence`, their acceptance of your test (`--accept-evidence`, recorded
+as agent-checked). A bare "ok" never records a check; the CLI refuses it.
 
 ## Gates (never without a person)
 
@@ -87,7 +89,9 @@ Only three exist, each a person's yes recorded once:
   setting or note they asked to change, straight to main, replaying on the
   latest main. If two people set the same setting differently, the CLI keeps
   the change aside: re-apply it on the new text, and ask only when the two
-  settings truly disagree.
+  settings truly disagree. A task the person wants kept on this machine is
+  made with `task new --local`: its records are never committed or shared
+  until `task share`.
 - **Agent merges in a test environment** (`merge: agent`), set by a
   maintainer; never on production.
 - **Agent reads vault values in a test environment** (`reveal: allow`), so

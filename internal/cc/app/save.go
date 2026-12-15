@@ -2,11 +2,61 @@ package app
 
 import (
 	"fmt"
+	"path"
 	"strings"
 	"time"
 
 	"github.com/kaotypr/context-circuit-source/internal/cc/gitx"
+	"github.com/kaotypr/context-circuit-source/internal/cc/ws"
 )
+
+// localTaskOf names the task a workspace path belongs to (its folder, or one
+// of its difference files under knowledge/<env>/), when that task is kept
+// local.
+func (c *ctx) localTaskOf(p string) (ws.TaskName, bool) {
+	p = strings.TrimSuffix(path.Clean(p), "/")
+	var name string
+	parts := strings.Split(p, "/")
+	switch {
+	case len(parts) >= 3 && parts[0] == "tasks" && parts[1] == "_archive" && len(parts) >= 4:
+		name = parts[2] + "/" + parts[3]
+	case len(parts) >= 3 && parts[0] == "tasks":
+		name = parts[1] + "/" + parts[2]
+	case len(parts) == 3 && parts[0] == "knowledge" && parts[1] != "production" && strings.HasSuffix(parts[2], ".md"):
+		m, slug, ok := strings.Cut(strings.TrimSuffix(parts[2], ".md"), "--")
+		if !ok {
+			return ws.TaskName{}, false
+		}
+		name = m + "/" + slug
+	default:
+		return ws.TaskName{}, false
+	}
+	n, err := ws.ParseTaskName(name)
+	if err != nil {
+		return ws.TaskName{}, false
+	}
+	t, err := c.w.LoadTask(n)
+	if err != nil || !t.Intent.Local {
+		return ws.TaskName{}, false
+	}
+	return n, true
+}
+
+// splitLocal separates the paths of tasks kept local from the rest.
+func (c *ctx) splitLocal(paths []string) (share []string, kept []ws.TaskName) {
+	seen := map[ws.TaskName]bool{}
+	for _, p := range paths {
+		if n, ok := c.localTaskOf(p); ok {
+			if !seen[n] {
+				seen[n] = true
+				kept = append(kept, n)
+			}
+			continue
+		}
+		share = append(share, p)
+	}
+	return share, kept
+}
 
 // save commits exactly the given workspace paths to main and pushes them, when
 // the active member said yes to sharing at join. The commit is replayed on the
@@ -16,6 +66,13 @@ import (
 func save(c *ctx, r *Result, what, message string, paths []string) {
 	root := c.w.Root
 	if !gitx.IsRepo(root) {
+		return
+	}
+	paths, kept := c.splitLocal(paths)
+	for _, n := range kept {
+		r.Say("Kept on this machine only: %s is a local task, so its records are not committed or shared (task share --task %s shares it).", n, n)
+	}
+	if len(paths) == 0 {
 		return
 	}
 	m, err := c.w.Active()

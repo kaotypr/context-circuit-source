@@ -19,7 +19,8 @@ import (
 
 func init() {
 	register(
-		command{name: "task new", usage: "--task MEMBER/SLUG --title TITLE [--builds-on TASK] [--bound-to ENV] [--direct]", summary: "create the task folder and its intent skeleton (on the person's yes to writing it up)", run: taskNew},
+		command{name: "task share", usage: "--task TASK", summary: "stop keeping a local task on this machine: commit and share its records", run: taskShare},
+		command{name: "task new", usage: "--task MEMBER/SLUG --title TITLE [--builds-on TASK] [--bound-to ENV] [--direct] [--local]", summary: "create the task folder and its intent skeleton (on the person's yes to writing it up)", run: taskNew},
 		command{name: "task show", usage: "--task TASK", summary: "the task's intent, questions, plan and stage, with the review offer", run: taskShow},
 		command{name: "task list", usage: "[--all] [--archived]", summary: "your open tasks, newest first, each with its stage and what it waits on", run: taskList},
 		command{name: "task approve", usage: "--task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share]", summary: "stamp approval in the person's words; refused while a question has no answer", run: taskApprove},
@@ -66,6 +67,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 	builds := fs.String("builds-on", "", "")
 	bound := fs.String("bound-to", "", "")
 	direct := fs.Bool("direct", false, "")
+	local := fs.Bool("local", false, "")
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
@@ -109,7 +111,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 	}
 	defer unlock()
 	t := &ws.Task{Name: n, Dir: c.w.TaskDir(n)}
-	t.Intent = ws.Intent{Task: n.String(), Title: *title, Author: me.ID, Created: c.w.Stamp(), BuildsOn: *builds, BoundTo: *bound, Direct: *direct}
+	t.Intent = ws.Intent{Task: n.String(), Title: *title, Author: me.ID, Created: c.w.Stamp(), BuildsOn: *builds, BoundTo: *bound, Direct: *direct, Local: *local}
 	t.IntentBody = ws.IntentSkeleton(*title)
 	if err := t.SaveIntent(); err != nil {
 		return nil, err
@@ -126,6 +128,9 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 	}
 	if *bound != "" {
 		r.Say("It starts from %s's branch, so it can reach production only once that %s work does.", *bound, *bound)
+	}
+	if *local {
+		r.Say("It is kept on this machine: its records are not committed or shared until task share. Code branches are still pushed when work is saved online.")
 	}
 	saveTask(c, r, t, "task: new "+n.String())
 	return r, nil
@@ -315,7 +320,7 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 	}
 	r := &Result{}
 	r.Say("Approved in your words. Next: %s.", map[string]string{"plan": "a plan, then wait for your yes before any code changes", "execute": "a plan, then the work on the task's own branches"}[*proceed])
-	if *share && (me.Save == nil || !*me.Save) {
+	if *share && (me.Save == nil || !*me.Save) && !t.Intent.Local {
 		res := Save(c.w.Root, me.ID, "task: approve "+t.Name.String(), []string{rel(c, t.Dir)})
 		if res.Err != nil {
 			r.Say("Not shared: %v", res.Err)
@@ -945,6 +950,14 @@ func taskWhere(c *ctx, args []string) (*Result, error) {
 		r.Lines = append(r.Lines, offer.Lines...)
 		r.Next = offer.Next
 	}
+	if r.Next == nil && !t.Closed() && !t.Cancelled() {
+		for _, e := range a.Envs {
+			if e.Env != ws.Production && allAtLeast(e, where.Merged) && !allAtLeast(e, where.Confirmed) && !anyState(e, where.DeployFail) {
+				r.Next = doesItWork(c, t, e.Env)
+				break
+			}
+		}
+	}
 	r.Data = data
 	return r, nil
 }
@@ -1070,6 +1083,7 @@ func taskList(c *ctx, args []string) (*Result, error) {
 		Stage   string `json:"stage"`
 		Waits   string `json:"waits_on"`
 		Created string `json:"created"`
+		Local   bool   `json:"kept_local,omitempty"`
 	}
 	var rows []row
 	for _, n := range names {
@@ -1084,7 +1098,7 @@ func taskList(c *ctx, args []string) (*Result, error) {
 			continue
 		}
 		st := where.PreStage(c.w, t)
-		rows = append(rows, row{Task: n.String(), Title: t.Intent.Title, Stage: st, Waits: waitsOn(st), Created: t.Intent.Created})
+		rows = append(rows, row{Task: n.String(), Title: t.Intent.Title, Stage: st, Waits: waitsOn(st), Created: t.Intent.Created, Local: t.Intent.Local})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Created > rows[j].Created })
 	r := &Result{Data: rows}
@@ -1092,7 +1106,11 @@ func taskList(c *ctx, args []string) (*Result, error) {
 		r.Say("No open tasks.")
 	}
 	for _, x := range rows {
-		r.Say("%s (%s): %s, waiting on %s", x.Title, x.Task, x.Stage, x.Waits)
+		line := fmt.Sprintf("%s (%s): %s, waiting on %s", x.Title, x.Task, x.Stage, x.Waits)
+		if x.Local {
+			line += "; kept local"
+		}
+		r.Say("%s", line)
 	}
 	if len(rows) > 0 {
 		r.Next = &Next{Offer: "Continue with one of these, or start something new?", Options: []Option{{Label: "Continue " + rows[0].Title}, {Label: "Start something new"}}}
@@ -1134,6 +1152,7 @@ func status(c *ctx, args []string) (*Result, error) {
 		Stage   string   `json:"stage"`
 		Touches []string `json:"touches"`
 		Mine    bool     `json:"mine"`
+		Local   bool     `json:"kept_local,omitempty"`
 	}
 	var mine, team []row
 	for _, n := range names {
@@ -1147,7 +1166,10 @@ func status(c *ctx, args []string) (*Result, error) {
 				touches = append(touches, u.String())
 			}
 		}
-		x := row{Task: n.String(), Who: t.Log.Driver, Stage: where.PreStage(c.w, t), Touches: touches, Mine: me.ID != "" && n.Member == me.ID}
+		x := row{Task: n.String(), Who: t.Log.Driver, Stage: where.PreStage(c.w, t), Touches: touches, Mine: me.ID != "" && n.Member == me.ID, Local: t.Intent.Local}
+		if x.Local {
+			x.Stage += ", kept local"
+		}
 		if x.Mine {
 			mine = append(mine, x)
 		} else {
@@ -1188,12 +1210,31 @@ type Claim struct {
 
 const claimTTL = 2 * time.Hour
 
+// hostSessionVars are the conversation ids agent hosts export to the
+// commands they run, after CC_SESSION, which anyone may set.
+var hostSessionVars = []string{"CLAUDE_CODE_SESSION_ID"}
+
+// session names the conversation a command runs in. Every command an agent
+// runs is a new process, so a process id would make each call look like a
+// new conversation; without an id from the host, this machine counts as one
+// conversation.
 func (c *ctx) session() string {
 	if s := c.Getenv("CC_SESSION"); s != "" {
 		return s
 	}
-	return fmt.Sprintf("pid-%d", os.Getppid())
+	for _, v := range hostSessionVars {
+		if s := c.Getenv(v); s != "" {
+			return v + ":" + s
+		}
+	}
+	host, _ := os.Hostname()
+	return machineSession + host
 }
+
+const machineSession = "machine:"
+
+// sessionGuessed reports whether this conversation has no id from its host.
+func (c *ctx) sessionGuessed() bool { return strings.HasPrefix(c.session(), machineSession) }
 
 func (c *ctx) claimPath(n ws.TaskName) string {
 	return c.w.Path(".local", "claims", n.Member+"--"+n.Slug+".yaml")
@@ -1277,5 +1318,55 @@ func taskClaim(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	r.Say("%s is bound to this conversation.", n)
+	if c.sessionGuessed() {
+		r.Say("This host gives commands no conversation id, so every conversation on this machine counts as one; set CC_SESSION in each conversation to tell them apart.")
+	}
 	return r, nil
+}
+
+func taskShare(c *ctx, args []string) (*Result, error) {
+	fs := c.flags("task share")
+	task := fs.String("task", "", "")
+	if err := parse(fs, args); err != nil {
+		return nil, err
+	}
+	t, err := c.loadTask(*task)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.writable(t); err != nil {
+		return nil, err
+	}
+	r := &Result{}
+	if !t.Intent.Local {
+		r.Say("%s is not kept local; its records are shared as usual.", t.Name)
+		return r, nil
+	}
+	unlock, err := c.w.Lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	t.Intent.Local = false
+	if err := t.SaveIntent(); err != nil {
+		return nil, err
+	}
+	me, _ := c.w.Active()
+	if err := t.AddEvent(ws.Event{Kind: "shared", At: c.w.Stamp(), By: me.ID}, "no longer kept local"); err != nil {
+		return nil, err
+	}
+	extra := []string{}
+	for _, env := range c.w.Config.TestEnvs() {
+		if p := diffPath(c, env.Name, t.Name); fileExists(p) {
+			extra = append(extra, rel(c, p))
+		}
+	}
+	r.Say("%s is no longer kept local.", t.Name)
+	saveTask(c, r, t, "task: share "+t.Name.String(), extra...)
+	return r, nil
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }

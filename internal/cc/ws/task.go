@@ -47,16 +47,19 @@ func ParseTaskName(s string) (TaskName, error) {
 
 // Intent is the CLI-owned front matter of intent.md.
 type Intent struct {
-	Task        string    `yaml:"task" json:"task"`
-	Title       string    `yaml:"title" json:"title"`
-	Author      string    `yaml:"author" json:"author"`
-	Created     string    `yaml:"created" json:"created"`
-	Direct      bool      `yaml:"direct,omitempty" json:"direct,omitempty"`
-	BuildsOn    string    `yaml:"builds_on,omitempty" json:"builds_on,omitempty"`
-	BoundTo     string    `yaml:"bound_to,omitempty" json:"bound_to,omitempty"`
-	CarriedOver bool      `yaml:"carried_over,omitempty" json:"carried_over,omitempty"`
-	Aliases     []string  `yaml:"aliases,omitempty" json:"aliases,omitempty"`
-	Approval    *Approval `yaml:"approval,omitempty" json:"approval,omitempty"`
+	Task        string   `yaml:"task" json:"task"`
+	Title       string   `yaml:"title" json:"title"`
+	Author      string   `yaml:"author" json:"author"`
+	Created     string   `yaml:"created" json:"created"`
+	Direct      bool     `yaml:"direct,omitempty" json:"direct,omitempty"`
+	BuildsOn    string   `yaml:"builds_on,omitempty" json:"builds_on,omitempty"`
+	BoundTo     string   `yaml:"bound_to,omitempty" json:"bound_to,omitempty"`
+	CarriedOver bool     `yaml:"carried_over,omitempty" json:"carried_over,omitempty"`
+	Aliases     []string `yaml:"aliases,omitempty" json:"aliases,omitempty"`
+	// Local keeps the task's records on this machine: they are never
+	// committed or shared until task share.
+	Local    bool      `yaml:"local,omitempty" json:"local,omitempty"`
+	Approval *Approval `yaml:"approval,omitempty" json:"approval,omitempty"`
 }
 
 // Approval is a person's yes to the intent, in their own words.
@@ -143,6 +146,10 @@ type Event struct {
 	State    string            `yaml:"state,omitempty" json:"state,omitempty"`
 	Tips     map[string]string `yaml:"tips,omitempty" json:"tips,omitempty"`
 	Criteria []string          `yaml:"criteria,omitempty" json:"criteria,omitempty"`
+	// Basis is "agent-checked" on a confirmation that accepts the agent's
+	// recorded evidence; Ref is that evidence's time.
+	Basis string `yaml:"basis,omitempty" json:"basis,omitempty"`
+	Ref   string `yaml:"ref,omitempty" json:"ref,omitempty"`
 }
 
 // Log is log.md's front matter.

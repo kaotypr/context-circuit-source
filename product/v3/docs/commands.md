@@ -6,7 +6,8 @@ The person never types these: the agent runs them and turns each next block
 into one question with a suggested answer. Read commands accept --json.
 
 task deliver --task TASK --env ENV record the person's choice of environment and list the requests to open (one per repository)
-task confirm --task TASK --env ENV --text WHAT-THEY-SAW [--criterion C ...] record "it works" for these exact commits; a bare ok is refused
+task confirm --task TASK --env ENV --text WHAT-THEY-SAW [--accept-evidence] [--criterion C ...] record "it works" for these exact commits, from what the person saw or their acceptance of the agent's test; a bare ok is refused
+task evidence --task TASK --env ENV --text WHAT-THE-AGENT-RAN-AND-SAW record the agent's own test in a test environment, for these exact commits, for the person to accept
 task land --task TASK --env ENV copy knowledge.md to knowledge/<env>/ once where shows the task merged there
 task fold --task TASK --note PATH ... after the agent folded knowledge.md into the production notes: delete every copy, stamp the notes and completed_at, once
 task cancel --task TASK      cancel a task not live in production: the requests to close and reverts to open
@@ -14,7 +15,8 @@ task undo --task TASK --slug NEW-SLUG undo a live task with a new task whose pla
 task close --task TASK       close a task that is live in production
 task drop --task TASK        drop a task that never reached production; its difference files go
 task archive --task TASK     move a closed task to tasks/_archive/
-task new --task MEMBER/SLUG --title TITLE [--builds-on TASK] [--bound-to ENV] [--direct] create the task folder and its intent skeleton (on the person's yes to writing it up)
+task share --task TASK       stop keeping a local task on this machine: commit and share its records
+task new --task MEMBER/SLUG --title TITLE [--builds-on TASK] [--bound-to ENV] [--direct] [--local] create the task folder and its intent skeleton (on the person's yes to writing it up)
 task show --task TASK        the task's intent, questions, plan and stage, with the review offer
 task list [--all] [--archived] your open tasks, newest first, each with its stage and what it waits on
 task approve --task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share] stamp approval in the person's words; refused while a question has no answer

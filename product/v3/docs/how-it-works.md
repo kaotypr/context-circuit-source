@@ -16,6 +16,12 @@ status by hand.
 | `.cc/` | shipped by the template: skills, docs, launcher, installers, CLI_VERSION |
 | `.local/` | this machine only: active member, checkouts, claims, forge cache |
 
+A task made with `task new --local` keeps its records on this machine: they
+are never committed or shared, even with sharing on, until `task share`. A
+task is claimed by the conversation working on it, named by `CC_SESSION` or
+the host's own conversation id; a host that gives none makes the machine one
+conversation.
+
 Where a task is, per repository and environment: absent, requested, older
 version, reverted, merged, waiting for release, deploy failed, running,
 confirmed, or unknown (the evidence could not be read; the answer says what
@@ -25,7 +31,10 @@ commit carrying `Task: member/slug`, the forge's merge commit for its request,
 or a trial merge that would change nothing.
 
 Where production sets `after: staging`, production opens only while a person's
-staging confirmation matches the current commits. The Git host's branch
+staging confirmation matches the current commits. A confirmation is the
+person's own words: what they saw, or their acceptance of the agent's own
+test recorded with `task evidence` for the same commits (shown as "confirmed
+(agent-checked, accepted by NAME)"). The Git host's branch
 protection is the hard stop; who may ask for production is
 `release_to_production`; a person always merges production.
 

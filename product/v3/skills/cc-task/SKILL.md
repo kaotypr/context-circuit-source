@@ -23,7 +23,11 @@ On yes: `task new --task <member>/<slug> --title "TITLE"`. The member is the
 active member; the slug is two to four words from the request. Add
 `--builds-on TASK` when it changes another task's unreleased work, or
 `--bound-to ENV` when it builds on code no task owns in that environment
-(after the person's recorded decision).
+(after the person's recorded decision). Add `--local` when the person wants
+the task kept on this machine ("keep it local"): its records are never
+committed or shared, even with sharing on, until `task share --task T`.
+Status and the task list show it as kept local. Never block pushes another
+way.
 
 ## Writing intent.md
 

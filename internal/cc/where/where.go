@@ -6,6 +6,8 @@ package where
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -57,6 +59,10 @@ type Cell struct {
 	Stale    *Stale   `json:"confirmed_earlier,omitempty"`
 	Comments int      `json:"unresolved_comments,omitempty"`
 	Missing  []string `json:"missing,omitempty"`
+	// FetchError is set when the repository could not be fetched, so the
+	// cell describes what this machine last fetched (DataAsOf).
+	FetchError string `json:"fetch_error,omitempty"`
+	DataAsOf   string `json:"data_as_of,omitempty"`
 }
 
 // Stale describes a confirmation for an earlier build.
@@ -90,9 +96,39 @@ type Reader struct {
 	Forge   *forge.Client
 	Offline bool
 	// Fetch fetches each repository before reading it (at most once a minute).
-	Fetch   bool
-	fetched map[string]bool
-	prodTip map[string]string
+	Fetch    bool
+	fetched  map[string]bool
+	fetchErr map[string]error
+	prodTip  map[string]string
+}
+
+// FetchFailure reports why a repository could not be fetched in this read.
+func (r *Reader) FetchFailure(dir string) error { return r.fetchErr[dir] }
+
+func (r *Reader) noteFetch(dir string, err error) {
+	if err == nil {
+		return
+	}
+	if r.fetchErr == nil {
+		r.fetchErr = map[string]error{}
+	}
+	r.fetchErr[dir] = err
+}
+
+// lastFetch is when the repository was last fetched, from FETCH_HEAD.
+func lastFetch(dir string) string {
+	p, err := gitx.Run(dir, "rev-parse", "--git-path", "FETCH_HEAD")
+	if err != nil {
+		return ""
+	}
+	if !filepath.IsAbs(p) {
+		p = filepath.Join(dir, p)
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return "never"
+	}
+	return st.ModTime().UTC().Format(time.RFC3339)
 }
 
 func (r *Reader) fetch(dir string) {
@@ -112,13 +148,17 @@ func (r *Reader) fetch(dir string) {
 		if _, at, ok := r.Forge.Cache.Get(key); ok && now.Sub(at) < time.Minute {
 			return
 		}
-		if gitx.HasOrigin(dir) && gitx.Fetch(dir) == nil {
-			r.Forge.Cache.Put(key, []byte("true"), now)
+		if gitx.HasOrigin(dir) {
+			err := gitx.Fetch(dir)
+			if err == nil {
+				r.Forge.Cache.Put(key, []byte("true"), now)
+			}
+			r.noteFetch(dir, err)
 		}
 		return
 	}
 	if gitx.HasOrigin(dir) {
-		_ = gitx.Fetch(dir)
+		r.noteFetch(dir, gitx.Fetch(dir))
 	}
 }
 
@@ -193,6 +233,21 @@ func summarize(cells []Cell) (string, string) {
 
 // Cell answers one unit in one environment.
 func (r *Reader) Cell(t *ws.Task, u ws.Unit, env string) Cell {
+	c := r.cell(t, u, env)
+	if dir := r.W.RepoPath(u.Repo); dir != "" {
+		if err := r.fetchErr[dir]; err != nil {
+			msg := strings.TrimSpace(err.Error())
+			if i := strings.IndexByte(msg, '\n'); i > 0 {
+				msg = msg[:i]
+			}
+			c.FetchError, c.DataAsOf = msg, lastFetch(dir)
+			c.Evidence += fmt.Sprintf("; could not fetch %s (%s), so this is what this machine last fetched (%s), not necessarily current", u.Repo, msg, c.DataAsOf)
+		}
+	}
+	return c
+}
+
+func (r *Reader) cell(t *ws.Task, u ws.Unit, env string) Cell {
 	c := Cell{Unit: u.String(), Env: env, Running: "unknown"}
 	target, ok := r.W.Config.Resolve(env, u)
 	if !ok {
@@ -411,7 +466,11 @@ func (r *Reader) confirmation(t *ws.Task, c *Cell, env, dir string) {
 	if stored != "" && stored == c.Tip {
 		if c.State == RunningS || (c.State == Merged && c.Running != "no") || c.State == WaitRelease && env == ws.Production {
 			c.State = Confirmed
-			c.Evidence += fmt.Sprintf("; %s confirmed it here", ev.By)
+			if ev.Basis == "agent-checked" {
+				c.Evidence += fmt.Sprintf("; confirmed (agent-checked, accepted by %s)", ev.By)
+			} else {
+				c.Evidence += fmt.Sprintf("; %s confirmed it here", ev.By)
+			}
 		}
 		return
 	}

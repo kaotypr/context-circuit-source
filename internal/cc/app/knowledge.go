@@ -416,6 +416,10 @@ func syncCmd(c *ctx, args []string) (*Result, error) {
 					paths = append(paths, rel(c, m))
 				}
 			}
+			paths, kept := c.splitLocal(paths)
+			for _, n := range kept {
+				r.Say("%s is a local task; its records stay on this machine.", n)
+			}
 			if len(paths) > 0 {
 				if res := Save(root, me.ID, "sync: "+me.ID+"'s task records", paths); res.Err != nil {
 					r.Say("Your task records were not shared: %v", res.Err)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -16,7 +17,8 @@ import (
 func init() {
 	register(
 		command{name: "task deliver", usage: "--task TASK --env ENV", summary: "record the person's choice of environment and list the requests to open (one per repository)", run: taskDeliver},
-		command{name: "task confirm", usage: "--task TASK --env ENV --text WHAT-THEY-SAW [--criterion C ...]", summary: "record \"it works\" for these exact commits; a bare ok is refused", run: taskConfirm},
+		command{name: "task confirm", usage: "--task TASK --env ENV --text WHAT-THEY-SAW [--accept-evidence] [--criterion C ...]", summary: "record \"it works\" for these exact commits, from what the person saw or their acceptance of the agent's test; a bare ok is refused", run: taskConfirm},
+		command{name: "task evidence", usage: "--task TASK --env ENV --text WHAT-THE-AGENT-RAN-AND-SAW", summary: "record the agent's own test in a test environment, for these exact commits, for the person to accept", run: taskEvidence},
 		command{name: "task land", usage: "--task TASK --env ENV", summary: "copy knowledge.md to knowledge/<env>/ once where shows the task merged there", run: taskLand},
 		command{name: "task fold", usage: "--task TASK --note PATH ...", summary: "after the agent folded knowledge.md into the production notes: delete every copy, stamp the notes and completed_at, once", run: taskFold},
 		command{name: "task cancel", usage: "--task TASK", summary: "cancel a task not live in production: the requests to close and reverts to open", run: taskCancel},
@@ -330,7 +332,7 @@ func taskDeliver(c *ctx, args []string) (*Result, error) {
 		} else if env.Merge == "agent" {
 			merge = "the agent merges once the pipeline passes"
 		}
-		body := fmt.Sprintf("%s\n\nTask: %s\nIntent: tasks/%s/intent.md\nPlan: tasks/%s/plan.md\n", t.Intent.Title, t.Name, t.Name, t.Name)
+		body := requestBody(t)
 		reqs = append(reqs, Request{Repo: u.Repo, Unit: u.String(), Source: source, Target: tg.Branch, Title: t.Intent.Title, Body: body, Order: order[p.ID], Merge: merge})
 	}
 	sort.SliceStable(reqs, func(i, j int) bool { return reqs[i].Order < reqs[j].Order })
@@ -355,6 +357,55 @@ func taskDeliver(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
+// requestBody is a request's description, written out from the task's own
+// text: reviewers may have no access to the workspace's records.
+func requestBody(t *ws.Task) string {
+	var b strings.Builder
+	b.WriteString(t.Intent.Title + "\n")
+	if s := mdSection(t.IntentBody, "Goal"); s != "" {
+		b.WriteString("\n## Goal\n\n" + s + "\n")
+	}
+	if s := mdSection(t.IntentBody, "Success criteria"); s != "" {
+		b.WriteString("\n## Success criteria\n\n" + s + "\n")
+	}
+	var checks []string
+	if t.Plan != nil {
+		for _, ch := range t.Plan.Checks {
+			checks = append(checks, fmt.Sprintf("- %s: `%s`", ch.ID, ch.Run))
+		}
+	}
+	if s := mdSection(t.PlanBody, "Checks"); s != "" {
+		checks = append(checks, s)
+	}
+	if len(checks) > 0 {
+		b.WriteString("\n## Checks\n\n" + strings.Join(checks, "\n") + "\n")
+	}
+	b.WriteString("\nTask: " + t.Name.String() + "\n")
+	return b.String()
+}
+
+var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+// mdSection returns a level-2 section's text, without HTML comments.
+func mdSection(body, heading string) string {
+	lines := strings.Split(body, "\n")
+	var out []string
+	in := false
+	for _, l := range lines {
+		if strings.HasPrefix(l, "## ") {
+			if in {
+				break
+			}
+			in = strings.EqualFold(strings.TrimSpace(l[3:]), heading)
+			continue
+		}
+		if in {
+			out = append(out, l)
+		}
+	}
+	return strings.TrimSpace(htmlComment.ReplaceAllString(strings.Join(out, "\n"), ""))
+}
+
 var bareAnswers = map[string]bool{"ok": true, "okay": true, "yes": true, "ya": true, "iya": true, "sure": true, "y": true, "k": true, "oke": true, "sip": true, "fine": true, "done": true, "go": true}
 
 func taskConfirm(c *ctx, args []string) (*Result, error) {
@@ -364,6 +415,7 @@ func taskConfirm(c *ctx, args []string) (*Result, error) {
 	text := fs.String("text", "", "")
 	var criteria multi
 	fs.Var(&criteria, "criterion", "")
+	accept := fs.Bool("accept-evidence", false, "")
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
@@ -374,46 +426,51 @@ func taskConfirm(c *ctx, args []string) (*Result, error) {
 	if err := c.writable(t); err != nil {
 		return nil, err
 	}
-	norm := strings.Trim(strings.ToLower(strings.TrimSpace(*text)), ".!")
-	if norm == "" || bareAnswers[norm] {
-		return nil, errors.New("\"does it work?\" has no suggested answer: record only what the person says they saw, such as \"works, the 14:30 booking got today's slot\"")
+	if isBare(*text) {
+		if *accept {
+			return nil, errors.New("accepting the agent's test needs the person's own words, such as \"I accept your test\"; a bare yes or ok is not recorded")
+		}
+		return nil, errors.New("\"does it work?\" has no suggested answer: record only what the person says they saw, such as \"works, the 14:30 booking got today's slot\", or their acceptance of the agent's test with --accept-evidence")
 	}
 	env, ok := c.w.Config.Env(*envName)
 	if !ok {
 		return nil, fmt.Errorf("no environment %q", *envName)
 	}
-	a := c.reader().Task(t)
-	var ea where.EnvAnswer
-	for _, e := range a.Envs {
-		if e.Env == env.Name {
-			ea = e
-		}
-	}
-	for _, cell := range ea.Cells {
-		switch {
-		case cell.State == where.DeployFail:
-			return nil, fmt.Errorf("%s: the deploy job %s failed, so what was tried is not this change", cell.Unit, cell.Job)
-		case where.Rank(cell.State) < where.Rank(where.Merged) && cell.State != where.Older:
-			return nil, fmt.Errorf("%s is %s in %s; it can be confirmed once it is there", cell.Unit, cell.State, env.Name)
-		case cell.State == where.Older:
-			return nil, fmt.Errorf("%s holds an earlier version in %s; deliver the latest first", cell.Unit, env.Name)
-		}
+	if err := deployedIn(c, t, env.Name, "confirmed"); err != nil {
+		return nil, err
 	}
 	me, err := c.w.Active()
 	if err != nil {
 		return nil, err
 	}
 	tips := taskTips(c, t)
+	ev := ws.Event{Kind: "confirmed", At: c.w.Stamp(), By: me.ID, Env: env.Name, Text: *text, Tips: tips, Criteria: criteria}
+	logLine := fmt.Sprintf("%s confirmed in %s: %q", me.ID, env.Name, *text)
+	if *accept {
+		proof := t.Log.Last("evidence", env.Name)
+		if proof == nil {
+			return nil, fmt.Errorf("the agent has recorded no test in %s; it records one with task evidence first", env.Name)
+		}
+		if !sameMap(proof.Tips, tips) {
+			return nil, fmt.Errorf("the agent's test in %s was for earlier commits; it needs testing again before it can be accepted", env.Name)
+		}
+		ev.Basis, ev.Ref = "agent-checked", proof.At
+		logLine = fmt.Sprintf("%s accepted the agent's test in %s (%s): %q", me.ID, env.Name, proof.At, *text)
+	}
 	unlock, err := c.w.Lock()
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
-	if err := t.AddEvent(ws.Event{Kind: "confirmed", At: c.w.Stamp(), By: me.ID, Env: env.Name, Text: *text, Tips: tips, Criteria: criteria}, fmt.Sprintf("%s confirmed in %s: %q", me.ID, env.Name, *text)); err != nil {
+	if err := t.AddEvent(ev, logLine); err != nil {
 		return nil, err
 	}
 	r := &Result{Data: tips}
-	r.Say("Recorded: confirmed in %s, for these exact commits.", env.Name)
+	if *accept {
+		r.Say("Recorded: confirmed in %s (agent-checked, accepted by %s), for these exact commits.", env.Name, me.ID)
+	} else {
+		r.Say("Recorded: confirmed in %s, for these exact commits.", env.Name)
+	}
 	if env.Name != ws.Production {
 		r.Say("Checked in %s. It only goes to production if someone asks.", env.Name)
 		opts := []Option{{Label: "Keep it in " + env.Name + " for now"}}
@@ -429,6 +486,86 @@ func taskConfirm(c *ctx, args []string) (*Result, error) {
 		r.Next = &Next{Offer: "Close the task?", Options: []Option{{Label: "Yes", Covers: "task close"}, {Label: "Not yet"}}}
 	}
 	saveTask(c, r, t, "task: confirm "+t.Name.String()+" in "+env.Name)
+	return r, nil
+}
+
+func isBare(text string) bool {
+	norm := strings.Trim(strings.ToLower(strings.TrimSpace(text)), ".!")
+	return norm == "" || bareAnswers[norm]
+}
+
+// deployedIn refuses when what is in the environment is not this change.
+func deployedIn(c *ctx, t *ws.Task, env, what string) error {
+	a := c.reader().Task(t)
+	for _, e := range a.Envs {
+		if e.Env != env {
+			continue
+		}
+		for _, cell := range e.Cells {
+			switch {
+			case cell.State == where.DeployFail:
+				return fmt.Errorf("%s: the deploy job %s failed, so what was tried is not this change", cell.Unit, cell.Job)
+			case where.Rank(cell.State) < where.Rank(where.Merged) && cell.State != where.Older:
+				return fmt.Errorf("%s is %s in %s; it can be %s once it is there", cell.Unit, cell.State, env, what)
+			case cell.State == where.Older:
+				return fmt.Errorf("%s holds an earlier version in %s; deliver the latest first", cell.Unit, env)
+			}
+		}
+	}
+	return nil
+}
+
+// doesItWork is the one question with no suggested answer. Where the agent
+// recorded its own test for these commits, the person may accept it.
+func doesItWork(c *ctx, t *ws.Task, env string) *Next {
+	n := &Next{Offer: "Does it work?", NoSuggestion: true, Options: []Option{{Label: "Tell me what you saw", Covers: "task confirm --text WHAT-YOU-SAW"}}}
+	if ev := t.Log.Last("evidence", env); ev != nil && sameMap(ev.Tips, taskTips(c, t)) {
+		n.Options = append(n.Options, Option{Label: "Accept the agent's test", Covers: "task confirm --accept-evidence --text YOUR-WORDS, recorded as agent-checked"})
+	}
+	return n
+}
+
+func taskEvidence(c *ctx, args []string) (*Result, error) {
+	fs := c.flags("task evidence")
+	task := fs.String("task", "", "")
+	envName := fs.String("env", "", "")
+	text := fs.String("text", "", "")
+	if err := parse(fs, args); err != nil {
+		return nil, err
+	}
+	t, err := c.loadTask(*task)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.writable(t); err != nil {
+		return nil, err
+	}
+	env, ok := c.w.Config.Env(*envName)
+	if !ok {
+		return nil, fmt.Errorf("no environment %q", *envName)
+	}
+	if env.Name == ws.Production {
+		return nil, errors.New("the agent never tests in production; its evidence is for test environments")
+	}
+	if len(strings.Fields(*text)) < 3 {
+		return nil, usage("--text says what the agent ran and what came back")
+	}
+	if err := deployedIn(c, t, env.Name, "tested"); err != nil {
+		return nil, err
+	}
+	tips := taskTips(c, t)
+	unlock, err := c.w.Lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if err := t.AddEvent(ws.Event{Kind: "evidence", At: c.w.Stamp(), By: "agent", Env: env.Name, Text: *text, Tips: tips}, fmt.Sprintf("the agent tested it in %s: %q", env.Name, *text)); err != nil {
+		return nil, err
+	}
+	r := &Result{Data: tips}
+	r.Say("Recorded the agent's test in %s, for these exact commits. It is not a check until the person accepts it or says what they saw.", env.Name)
+	r.Next = doesItWork(c, t, env.Name)
+	saveTask(c, r, t, "task: evidence "+t.Name.String()+" in "+env.Name)
 	return r, nil
 }
 
@@ -482,7 +619,11 @@ func taskLand(c *ctx, args []string) (*Result, error) {
 	r := &Result{}
 	r.Say("Recorded the landing: knowledge/%s/%s now says what %s changes there.", *envName, t.Name.DiffFile(), t.Intent.Title)
 	saveTask(c, r, t, "task: land "+t.Name.String()+" in "+*envName, rel(c, p))
-	r.Next = &Next{Offer: "Bring your local branches up to date?", Options: []Option{{Label: "Yes", Covers: "sync (fast-forward only)"}, {Label: "Not now"}}}
+	// sync shares the member's task records and fast-forwards branches; offer
+	// it only when it has something to share and the task may be shared.
+	if me, err := c.w.Active(); err == nil && me.Save != nil && *me.Save && !t.Intent.Local {
+		r.Next = &Next{Offer: "Bring your local branches up to date?", Options: []Option{{Label: "Yes", Covers: "sync: share your task records and fast-forward your branches"}, {Label: "Not now"}}}
+	}
 	return r, nil
 }
 
