@@ -56,7 +56,7 @@ go mod download
 # list, and an older one refuses an archive holding a file it does not know.
 notices="$staging_dir/THIRD_PARTY_NOTICES.txt"
 printf 'Context Circuit third-party notices\n\n' > "$notices"
-for module in github.com/goccy/go-yaml github.com/gofrs/flock golang.org/x/sys; do
+for module in filippo.io/age filippo.io/hpke github.com/goccy/go-yaml github.com/gofrs/flock golang.org/x/crypto golang.org/x/sys golang.org/x/term; do
   module_dir=$(go list -m -f '{{.Dir}}' "$module")
   [ -n "$module_dir" ] || fail "module is not extracted in the cache: $module"
   [ -f "$module_dir/LICENSE" ] || fail "missing license for $module"

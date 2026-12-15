@@ -34,7 +34,7 @@ if [ "$os" = windows ] && [ "$arch" = amd64 ] && [ ! -f "$cli" ]; then
 fi
 if [ ! -f "$cli" ] || [ -L "$cli" ]; then
   printf 'refused: this workspace pins CLI %s, which is not installed at %s; nothing was run.\n' "$pin" "$cli" >&2
-  printf 'Install exactly %s with %s/.agents/skills/cc-cli/SKILL.md, using the cli_registry in %s/workspace.yaml.\n' "$pin" "$root" "$root" >&2
+  printf 'Install exactly %s with sh %s/.cc/install.sh --version %s (see the cc-setup skill, %s/.cc/skills/cc-setup/SKILL.md), using the cli_registry in %s/workspace.yaml.\n' "$pin" "$root" "$pin" "$root" "$root" >&2
   printf 'If it was installed with --bin-dir, set CONTEXT_CIRCUIT_BIN_DIR to that directory.\n' >&2
   exit 1
 fi

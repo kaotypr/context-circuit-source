@@ -21,7 +21,7 @@ $cli = Join-Path $bin ".context-circuit-versions\$pin-windows-$arch\context-circ
 $item = Get-Item -LiteralPath $cli -ErrorAction SilentlyContinue
 if (-not $item -or $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
   [Console]::Error.WriteLine("refused: this workspace pins CLI $pin, which is not installed at $cli; nothing was run.")
-  [Console]::Error.WriteLine("Install exactly $pin with $root\.agents\skills\cc-cli\SKILL.md, using the cli_registry in $root\workspace.yaml.")
+  [Console]::Error.WriteLine("Install exactly $pin with $root\.cc\install.ps1 -Version $pin (see the cc-setup skill, $root\.cc\skills\cc-setup\SKILL.md), using the cli_registry in $root\workspace.yaml.")
   [Console]::Error.WriteLine('If it was installed with -BinDir, set CONTEXT_CIRCUIT_BIN_DIR to that directory.')
   exit 1
 }
