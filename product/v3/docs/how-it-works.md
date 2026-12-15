@@ -28,3 +28,13 @@ Where production sets `after: staging`, production opens only while a person's
 staging confirmation matches the current commits. The Git host's branch
 protection is the hard stop; who may ask for production is
 `release_to_production`; a person always merges production.
+
+Test secrets (logins, tokens, 2FA seeds) are declared per test environment in
+`workspace.yaml` and stored in `vault/<env>.age`, encrypted with age to every
+member's public key (`vault_key` in their member file). Each private key stays
+on its own machine, outside the workspace. A member types a value into their
+own terminal with `vault set`; the agent uses it through `vault run`, which
+passes it as `CC_<NAME>_<FIELD>` and masks it in the output, and reads it
+itself only where the environment sets `reveal: allow`. Production has no
+vault. A new member runs `vault key`, and someone with access runs `vault
+rekey`.

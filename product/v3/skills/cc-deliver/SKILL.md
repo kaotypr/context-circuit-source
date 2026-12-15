@@ -52,6 +52,28 @@ using the try address and the accounts reference (never a password). In a
 test environment you may drive a browser where the host has one; never in
 production. Ask "Does it work?" with no suggested answer.
 
+## Test secrets
+
+Logins, tokens and other values for trying work live in the workspace vault:
+`vault/<env>.age`, encrypted to every member's key. `vault list` shows what
+each environment has, never the values.
+
+- Run checks that need them with `vault run --env ENV --task T -- COMMAND`.
+  Each field arrives as `CC_<NAME>_<FIELD>` (a login's 2FA code as
+  `CC_<NAME>_OTP`), and their values are masked in the output. Refer to the
+  variables; never print them.
+- For a 2FA prompt in a browser: `vault otp ENV NAME`.
+- To type a password into a browser: `vault reveal ENV NAME --task T`, only
+  where the environment sets `reveal: allow`. Otherwise offer `vault run`, or
+  the person logs in themselves.
+- A missing value: `vault declare ENV NAME --kind login|token|value --for
+  TEXT`, then ask the member to run `vault set ENV NAME` in their own
+  terminal. Never ask for a secret in the chat, never write one into a record
+  or a code repository, and never use one in production.
+- A new member runs `vault key`; then someone who already has access runs
+  `vault rekey`. When someone leaves, rekey and offer to change those test
+  passwords.
+
 On a stated result ("works, the 14:30 booking got today's slot"): `task
 confirm --task T --env ENV --text "THEIR WORDS"`. Anything else (a problem, a
 question) is logged with `task decide`, and the fix starts.

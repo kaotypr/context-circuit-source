@@ -126,6 +126,9 @@ type Member struct {
 	Save *bool `yaml:"save,omitempty" json:"save,omitempty"`
 	// Logins are the member's own forge logins, read from gh or glab at join.
 	Logins map[string]string `yaml:"logins,omitempty" json:"logins,omitempty"`
+	// VaultKey is the member's public age key. The workspace vault is
+	// encrypted to every member who has one.
+	VaultKey string `yaml:"vault_key,omitempty" json:"vault_key,omitempty"`
 }
 
 // NonTechnical reports the non-technical tone preset.

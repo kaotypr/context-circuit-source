@@ -72,12 +72,15 @@ answer. Only an answer that states what the person saw is recorded with
 - Never build on code no task owns without a person's recorded decision
   (`task decide`).
 - No secrets in any record. Test accounts are a reference, never a value.
+  Test secrets live in the workspace vault (cc-deliver): never ask for one in
+  the chat; the member types it with `vault set` in their own terminal. Use
+  them through `vault run`, which masks them. Production has no vault.
 - Records: the CLI writes front matter; you write the bodies. Never hand-edit
   front matter.
 
 ## Standing consents
 
-Only two exist, each a person's yes recorded once:
+Only three exist, each a person's yes recorded once:
 
 - **Sharing** (`members/<id>.yaml` save: true), asked at join: the CLI commits
   and pushes that member's tasks, difference files, member file and any
@@ -87,6 +90,8 @@ Only two exist, each a person's yes recorded once:
   settings truly disagree.
 - **Agent merges in a test environment** (`merge: agent`), set by a
   maintainer; never on production.
+- **Agent reads vault values in a test environment** (`reveal: allow`), so
+  it can type a test password into a browser; never on production.
 
 ## The conversation
 

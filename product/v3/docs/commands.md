@@ -31,7 +31,7 @@ task knowledge --task TASK   stamp knowledge.md as checked against the task bran
 
 env list                     the environments, each with its branches, deploy job, gate and try address
 env add NAME --branch BRANCH [--deploy JOB] [--try URL] [--accounts REF] [--merge agent|person] declare a test environment
-env set NAME [--branch B] [--branch-for REPO=B] [--release PATTERN] [--deploy JOB] [--deploy-for REPO=JOB] [--after ENV|--no-after] [--merge agent|person] [--try URL] [--accounts REF] [--exclude REPO] change an environment
+env set NAME [--branch B] [--branch-for REPO=B] [--release PATTERN] [--deploy JOB] [--deploy-for REPO=JOB] [--after ENV|--no-after] [--merge agent|person] [--try URL] [--accounts REF] [--reveal allow|never] [--exclude REPO] change an environment
 env remove NAME              remove a test environment
 env check                    refuse a broken environment file, and test that gh or glab can read each repository
 
@@ -62,6 +62,16 @@ repo clone --id ID [--path PATH] clone a connected repository on this machine (o
 repo list                    repositories, their services and this machine's checkouts
 
 status                       your tasks first, then the team's: who, stage, where, what it touches
+
+vault key [--replace]        make this machine's vault key and put its public half in your member file
+vault declare ENV NAME --kind login|token|value --for TEXT declare a test secret an environment needs (name only, never the value)
+vault set ENV NAME [--field F] store a value, typed by the member in their own terminal, encrypted to every member
+vault list [--env ENV]       the declared test secrets and which have values; never the values
+vault run --env ENV [--task T] [--only NAME,...] -- COMMAND... run a command with the secrets as CC_<NAME>_<FIELD> variables, values masked in its output
+vault otp ENV NAME [--task T] the current 2FA code for a login with a totp seed
+vault reveal ENV NAME [--field F] [--task T] print one value, only where the environment sets reveal: allow
+vault remove ENV NAME [--undeclare] delete a stored value, and with --undeclare the declaration too
+vault rekey                  re-encrypt every vault file to the members who have keys now
 
 The CLI never calls a model, never commits or pushes in a code repository,
 never opens, merges or closes a request, and never deploys. The only push it

@@ -6,6 +6,7 @@
 package app
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,6 +45,8 @@ type Result struct {
 	Lines []string `json:"-"`
 	Data  any      `json:"data,omitempty"`
 	Next  *Next    `json:"next,omitempty"`
+	// Exit is the exit code when a command passes on another program's.
+	Exit int `json:"-"`
 }
 
 func (r *Result) Say(format string, a ...any) { r.Lines = append(r.Lines, fmt.Sprintf(format, a...)) }
@@ -51,6 +54,7 @@ func (r *Result) Say(format string, a ...any) { r.Lines = append(r.Lines, fmt.Sp
 // Env is everything a command needs from the outside world.
 type Env struct {
 	Dir     string
+	In      io.Reader
 	Out     io.Writer
 	Err     io.Writer
 	Version string
@@ -70,6 +74,7 @@ type ctx struct {
 	offline   bool
 	w         *ws.Workspace
 	fc        *forge.Client
+	lines     *bufio.Reader
 }
 
 type command struct {
@@ -98,6 +103,9 @@ func Run(goctx context.Context, args []string, e *Env) int {
 	}
 	if e.Dir == "" {
 		e.Dir, _ = os.Getwd()
+	}
+	if e.In == nil {
+		e.In = os.Stdin
 	}
 	c := &ctx{Env: e, Context: goctx}
 	args = c.globals(args)
@@ -129,6 +137,9 @@ func Run(goctx context.Context, args []string, e *Env) int {
 		return 1
 	}
 	c.print(res)
+	if res != nil && res.Exit != 0 {
+		return res.Exit
+	}
 	return 0
 }
 
@@ -142,6 +153,9 @@ func (c *ctx) globals(args []string) []string {
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
+		case a == "--":
+			// Everything after -- belongs to another program.
+			return append(rest, args[i:]...)
 		case a == "--json":
 			c.json = true
 		case a == "--offline":

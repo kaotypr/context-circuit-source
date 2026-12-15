@@ -28,7 +28,9 @@ No admin rights are needed. Install for the agent's own OS and architecture.
    Write `knowledge/production/git-flow/<repo>.md`.
 5. Test environments: `env add NAME --branch B --deploy JOB --try URL
    --accounts REF`. On the first one, offer the production gate (`env set
-   production --after NAME`, suggested yes).
+   production --after NAME`, suggested yes). Offer to declare the test
+   accounts and tokens checks need (`vault declare`); the maintainer runs
+   `vault key` and `vault set` in their own terminal.
 6. Who may release: default the maintainers; `release set` to change it.
 7. Offer to write production notes from what is live.
 8. `env check` must pass. Tell the maintainer to protect each production
@@ -42,7 +44,8 @@ deploy watching.
 The person needs their own GitHub or GitLab access. Clone the workspace,
 install the pinned CLI, then `join MEMBER`: it saves their own gh or glab
 login in their member file. Ask the sharing question it returns, in their
-language. Code repositories are cloned only when a task needs them.
+language. If the workspace has a vault, they run `vault key` and ask a
+teammate to run `vault rekey`. Code repositories are cloned only when a task needs them.
 
 ## From 2.6
 

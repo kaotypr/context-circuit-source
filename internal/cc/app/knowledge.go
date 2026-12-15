@@ -351,6 +351,7 @@ func check(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	findings = append(findings, productionNoteFindings(c)...)
+	findings = append(findings, vaultFindings(c)...)
 	r := &Result{Data: findings}
 	if len(findings) == 0 {
 		r.Say("No findings.")
