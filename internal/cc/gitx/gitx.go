@@ -12,10 +12,55 @@ import (
 	"os/exec"
 	"path"
 	"strings"
+	"sync"
 )
 
 // Run executes git in dir and returns trimmed standard output.
 func Run(dir string, args ...string) (string, error) {
+	if len(args) == 0 || !readOnly[args[0]] {
+		// Anything else may move a ref: forget what was read before and
+		// while it ran.
+		Forget()
+		defer Forget()
+		return run(dir, args...)
+	}
+	key := dir + "\x00" + strings.Join(args, "\x00")
+	memo.Lock()
+	a, ok := memo.answers[key]
+	memo.Unlock()
+	if ok {
+		return a.out, a.err
+	}
+	out, err := run(dir, args...)
+	memo.Lock()
+	memo.answers[key] = answer{out, err}
+	memo.Unlock()
+	return out, err
+}
+
+// readOnly are the commands whose answer stands until a ref moves. One
+// question about a task asks Git the same things many times over, and starting
+// Git is slow on Windows.
+var readOnly = map[string]bool{"rev-parse": true, "merge-base": true, "rev-list": true, "log": true, "merge-tree": true}
+
+type answer struct {
+	out string
+	err error
+}
+
+var memo = struct {
+	sync.Mutex
+	answers map[string]answer
+}{answers: map[string]answer{}}
+
+// Forget drops remembered answers. Each CLI command starts with it.
+func Forget() {
+	memo.Lock()
+	memo.answers = map[string]answer{}
+	memo.Unlock()
+}
+
+func run(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C", "GIT_OPTIONAL_LOCKS=0")

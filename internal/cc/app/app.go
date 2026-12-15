@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kaotypr/context-circuit-source/internal/cc/forge"
+	"github.com/kaotypr/context-circuit-source/internal/cc/gitx"
 	"github.com/kaotypr/context-circuit-source/internal/cc/ws"
 )
 
@@ -107,6 +108,7 @@ func Run(goctx context.Context, args []string, e *Env) int {
 	if e.In == nil {
 		e.In = os.Stdin
 	}
+	gitx.Forget()
 	c := &ctx{Env: e, Context: goctx}
 	args = c.globals(args)
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {

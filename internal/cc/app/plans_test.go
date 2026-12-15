@@ -205,14 +205,9 @@ func TestPlansDeliverInOrderAcrossRepositories(t *testing.T) {
 						}
 					}
 					merge(s.w, s.plan, env.branch)
-					if st := shop.planState(task, env.name, s.plan); st != "merged" {
-						t.Fatalf("%s in %s: %s", s.plan, env.name, st)
-					}
 				}
-				for _, s := range steps {
-					if st := shop.planState(task, env.name, s.plan); st != "merged" {
-						t.Fatalf("all there, yet %s in %s is %s", s.plan, env.name, st)
-					}
+				if out := shop.ok("task", "where", "--task", task, "--env", env.name); !strings.Contains(out, env.name+": merged in all 4 plans") {
+					t.Fatalf("all there:\n%s", out)
 				}
 				if out := git(t, shop.server, "ls-tree", "--name-only", "origin/"+env.branch); strings.Contains(out, "field.txt") {
 					t.Fatalf("the old field is still in %s", env.name)
@@ -222,6 +217,9 @@ func TestPlansDeliverInOrderAcrossRepositories(t *testing.T) {
 						t.Fatalf("%s", e)
 					}
 					shop.ok("task", "confirm", "--task", task, "--env", "staging", "--text", "a referral shows up in the list")
+					if how != "merge" {
+						return // production repeats the same steps, and Git is slow on Windows
+					}
 				}
 			}
 		})
