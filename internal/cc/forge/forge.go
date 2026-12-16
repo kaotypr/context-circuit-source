@@ -42,9 +42,10 @@ type Request struct {
 	MergeCommit string `json:"merge_commit,omitempty"`
 	URL         string `json:"url,omitempty"`
 	Author      string `json:"author,omitempty"`
-	// Unresolved counts review comments not yet resolved (GitLab) or review
-	// comments in total (GitHub's REST API has no resolution state).
-	Unresolved int `json:"unresolved"`
+	// Unresolved counts review comments (GitLab) or review threads (GitHub)
+	// not yet resolved. UnresolvedUnknown is set when they could not be read.
+	Unresolved        int  `json:"unresolved"`
+	UnresolvedUnknown bool `json:"unresolved_unknown,omitempty"`
 }
 
 // Job is one run of a named pipeline job on a commit.
@@ -202,7 +203,6 @@ func (c *Client) Requests(p Project, source string) ([]Request, error) {
 			Base struct {
 				Ref string `json:"ref"`
 			} `json:"base"`
-			ReviewComments int `json:"review_comments"`
 		}
 		q := url.Values{"state": {"all"}, "per_page": {"100"}, "head": {owner + ":" + source}}
 		if err := c.get(p, []string{"api", "repos/" + p.Path + "/pulls?" + q.Encode()}, &pulls); err != nil {
@@ -210,7 +210,7 @@ func (c *Client) Requests(p Project, source string) ([]Request, error) {
 		}
 		var res []Request
 		for _, pr := range pulls {
-			r := Request{Number: pr.Number, Source: pr.Head.Ref, Target: pr.Base.Ref, Head: pr.Head.SHA, URL: pr.HTMLURL, Author: pr.User.Login, State: Open, Unresolved: pr.ReviewComments}
+			r := Request{Number: pr.Number, Source: pr.Head.Ref, Target: pr.Base.Ref, Head: pr.Head.SHA, URL: pr.HTMLURL, Author: pr.User.Login, State: Open}
 			switch {
 			case pr.MergedAt != "":
 				r.State, r.MergeCommit = Merged, pr.MergeSHA
@@ -219,6 +219,13 @@ func (c *Client) Requests(p Project, source string) ([]Request, error) {
 			}
 			if r.Source == source {
 				res = append(res, r)
+			}
+		}
+		if len(res) > 0 {
+			open, err := c.unresolvedThreads(p, source)
+			for i := range res {
+				n, ok := open[res[i].Number]
+				res[i].Unresolved, res[i].UnresolvedUnknown = n, err != nil || !ok
 			}
 		}
 		return res, nil
@@ -265,6 +272,49 @@ func (c *Client) Requests(p Project, source string) ([]Request, error) {
 		return res, nil
 	}
 	return nil, fmt.Errorf("unknown forge %q", p.Kind)
+}
+
+const threadsQuery = `query($owner:String!,$name:String!,$head:String!){repository(owner:$owner,name:$name){pullRequests(headRefName:$head,first:100,orderBy:{field:CREATED_AT,direction:DESC}){nodes{number reviewThreads(first:100){totalCount nodes{isResolved}}}}}}`
+
+// unresolvedThreads counts the unresolved review threads of each pull request
+// from a branch. Only GitHub's GraphQL API says whether a thread is resolved.
+// A pull request with more threads than one page holds is left out.
+func (c *Client) unresolvedThreads(p Project, source string) (map[int]int, error) {
+	owner, name, _ := strings.Cut(p.Path, "/")
+	var answer struct {
+		Data struct {
+			Repository struct {
+				PullRequests struct {
+					Nodes []struct {
+						Number        int `json:"number"`
+						ReviewThreads struct {
+							TotalCount int `json:"totalCount"`
+							Nodes      []struct {
+								IsResolved bool `json:"isResolved"`
+							} `json:"nodes"`
+						} `json:"reviewThreads"`
+					} `json:"nodes"`
+				} `json:"pullRequests"`
+			} `json:"repository"`
+		} `json:"data"`
+	}
+	if err := c.get(p, []string{"api", "graphql", "-f", "query=" + threadsQuery, "-f", "owner=" + owner, "-f", "name=" + name, "-f", "head=" + source}, &answer); err != nil {
+		return nil, err
+	}
+	res := map[int]int{}
+	for _, pr := range answer.Data.Repository.PullRequests.Nodes {
+		if pr.ReviewThreads.TotalCount > len(pr.ReviewThreads.Nodes) {
+			continue
+		}
+		n := 0
+		for _, t := range pr.ReviewThreads.Nodes {
+			if !t.IsResolved {
+				n++
+			}
+		}
+		res[pr.Number] = n
+	}
+	return res, nil
 }
 
 // Jobs lists recent runs of the named deploy job on a branch, newest first.

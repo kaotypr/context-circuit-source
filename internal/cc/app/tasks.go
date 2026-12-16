@@ -597,6 +597,9 @@ func taskWhere(c *ctx, args []string) (*Result, error) {
 			if cell.Comments > 0 {
 				line += fmt.Sprintf("; %d unresolved review comment(s)", cell.Comments)
 			}
+			if cell.CommentsUnknown {
+				line += "; whether review comments are unresolved could not be read"
+			}
 			for _, m := range cell.Missing {
 				line += "; missing " + m
 			}

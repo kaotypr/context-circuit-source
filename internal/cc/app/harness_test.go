@@ -21,6 +21,8 @@ type fakeForge struct {
 	requests []map[string]any     // GitHub pull objects
 	runs     map[string][]fakeRun // branch -> runs newest first
 	calls    int
+	threads  map[int][]bool // pull number -> whether each review thread is resolved
+	noGraph  bool
 }
 
 type fakeRun struct {
@@ -44,6 +46,19 @@ func (f *fakeForge) exec(bin string, args ...string) ([]byte, error) {
 	u, _ := url.Parse(args[1])
 	p, q := u.Path, u.Query()
 	switch {
+	case p == "graphql":
+		if f.noGraph {
+			return nil, fmt.Errorf("gh: graphql is not available")
+		}
+		nodes := []any{}
+		for _, r := range f.requests {
+			threads := []any{}
+			for _, resolved := range f.threads[r["number"].(int)] {
+				threads = append(threads, map[string]any{"isResolved": resolved})
+			}
+			nodes = append(nodes, map[string]any{"number": r["number"], "reviewThreads": map[string]any{"totalCount": len(threads), "nodes": threads}})
+		}
+		return json.Marshal(map[string]any{"data": map[string]any{"repository": map[string]any{"pullRequests": map[string]any{"nodes": nodes}}}})
 	case p == "user":
 		return json.Marshal(map[string]string{"login": f.login})
 	case strings.HasSuffix(p, "/pulls"):

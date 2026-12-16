@@ -572,3 +572,29 @@ func TestFoldChecksItsNotesFirst(t *testing.T) {
 		t.Fatal("the staging copy should be gone")
 	}
 }
+
+// GitHub's unresolved count comes from its review threads, and is unknown
+// rather than zero when they cannot be read.
+func TestGitHubUnresolvedComments(t *testing.T) {
+	w := stagingWorld(t)
+	wt := w.readyTask("maya/q", "shop", "services/**")
+	tip := w.commit(wt, "maya/q", "services/api/limit.txt", "5M\n")
+	w.forge.addPull(1, "cc/maya/q--p1", "staging", tip, "", false, true)
+	w.forge.threads = map[int][]bool{1: {false, true, false}}
+	w.fetchRepo()
+	where := func() string {
+		w.tick(2 * time.Minute)
+		return w.ok("task", "where", "--task", "maya/q")
+	}
+	if out := where(); !strings.Contains(out, "2 unresolved review comment(s)") {
+		t.Fatalf("%s", out)
+	}
+	w.forge.threads = map[int][]bool{1: {true, true}}
+	if out := where(); strings.Contains(out, "unresolved") {
+		t.Fatalf("all resolved:\n%s", out)
+	}
+	w.forge.noGraph = true
+	if out := where(); !strings.Contains(out, "request !1 into staging is open") || !strings.Contains(out, "unresolved could not be read") {
+		t.Fatalf("%s", out)
+	}
+}

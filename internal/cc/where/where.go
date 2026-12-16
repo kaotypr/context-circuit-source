@@ -59,9 +59,11 @@ type Cell struct {
 	// DeployJob is set where this environment names a deploy job.
 	DeployJob bool `json:"has_deploy_job,omitempty"`
 	// Stale is set when a confirmation exists for an earlier build.
-	Stale    *Stale   `json:"confirmed_earlier,omitempty"`
-	Comments int      `json:"unresolved_comments,omitempty"`
-	Missing  []string `json:"missing,omitempty"`
+	Stale    *Stale `json:"confirmed_earlier,omitempty"`
+	Comments int    `json:"unresolved_comments,omitempty"`
+	// CommentsUnknown is set when a request's comments could not be read.
+	CommentsUnknown bool     `json:"unresolved_comments_unknown,omitempty"`
+	Missing         []string `json:"missing,omitempty"`
 	// FetchError is set when the repository could not be fetched, so the
 	// cell describes what this machine last fetched (DataAsOf).
 	FetchError string `json:"fetch_error,omitempty"`
@@ -463,6 +465,7 @@ func (r *Reader) cell(t *ws.Task, p *ws.Plan, env string) Cell {
 	for _, rq := range reqs {
 		if rq.Target == target.Branch {
 			c.Comments += rq.Unresolved
+			c.CommentsUnknown = c.CommentsUnknown || rq.UnresolvedUnknown
 		}
 	}
 	if point == "" {
