@@ -491,3 +491,28 @@ func TestPathOverlapWithWildcards(t *testing.T) {
 		}
 	}
 }
+
+// A claim lasts as long as its conversation keeps writing.
+func TestClaimIsRenewedByWork(t *testing.T) {
+	w := newWorld(t)
+	w.readyTask("maya/c", "shop", "x/**")
+	report := []string{"task", "report", "--task", "maya/c", "--state", "progress", "--text", "x"}
+	for i := 0; i < 5; i++ {
+		w.tick(30 * time.Minute)
+		w.ok(report...)
+	}
+	t.Setenv("CC_SESSION", "other")
+	if e := w.fail(report...); !strings.Contains(e, "busy in another conversation") {
+		t.Fatalf("%s", e)
+	}
+	// Reading, or being refused, renews nothing; after two quiet hours the
+	// task is free.
+	w.tick(119 * time.Minute)
+	t.Setenv("CC_SESSION", "test-session")
+	w.ok("task", "show", "--task", "maya/c")
+	w.fail("task", "fold", "--task", "maya/c")
+	w.fail("task", "close", "--task", "maya/c")
+	w.tick(2 * time.Minute)
+	t.Setenv("CC_SESSION", "other")
+	w.ok(report...)
+}

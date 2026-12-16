@@ -76,6 +76,8 @@ type ctx struct {
 	w         *ws.Workspace
 	fc        *forge.Client
 	lines     *bufio.Reader
+	// writing are the tasks this command may write; see keepClaims.
+	writing []ws.TaskName
 }
 
 type command struct {
@@ -138,6 +140,7 @@ func Run(goctx context.Context, args []string, e *Env) int {
 		fmt.Fprintln(e.Err, "refused:", err)
 		return 1
 	}
+	c.keepClaims()
 	c.print(res)
 	if res != nil && res.Exit != 0 {
 		return res.Exit

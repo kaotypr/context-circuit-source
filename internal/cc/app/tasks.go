@@ -55,6 +55,7 @@ func (c *ctx) writable(t *ws.Task) error {
 	if hold := c.otherClaim(t.Name); hold != nil {
 		return fmt.Errorf("%s is busy in another conversation (%s, last active %s); look only, take over with task claim --take-over, or start a new task", t.Name, hold.Host, hold.Last)
 	}
+	c.writing = append(c.writing, t.Name)
 	return nil
 }
 
@@ -948,6 +949,16 @@ func (c *ctx) claim(n ws.TaskName, takeOver bool) error {
 	host, _ := os.Hostname()
 	data, _ := yaml.Marshal(Claim{Session: c.session(), Host: host, PID: os.Getpid(), Last: c.w.Stamp()})
 	return ws.WriteFile(c.claimPath(n), data)
+}
+
+// keepClaims renews this conversation's claims on the tasks a successful
+// command wrote, so a claim runs out only after the work goes quiet.
+func (c *ctx) keepClaims() {
+	for _, n := range c.writing {
+		if cl := c.readClaim(n); cl != nil && cl.Session == c.session() {
+			_ = c.claim(n, false)
+		}
+	}
 }
 
 func taskClaim(c *ctx, args []string) (*Result, error) {
