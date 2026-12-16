@@ -532,3 +532,43 @@ func TestVaultRunMasksTheOneTimeCode(t *testing.T) {
 		t.Fatalf("%d %q %q", code, out, errs)
 	}
 }
+
+// A fold with a wrong note changes nothing, and only production notes can be
+// stamped.
+func TestFoldChecksItsNotesFirst(t *testing.T) {
+	w := newWorld(t)
+	w.ok("env", "add", "staging", "--branch", "staging")
+	w.write("knowledge/production/refunds.md", "---\ntitle: Refunds\n---\nThe refund limit is 5M.\n")
+	w.write("outside.md", "outside\n")
+	mergedInStaging(w, "maya/f")
+	w.ok("task", "land", "--task", "maya/f", "--env", "staging")
+	w.ok("task", "deliver", "--task", "maya/f", "--env", "production")
+	w.merge("cc/maya/f--p1", "main", "merge")
+	w.fetchRepo()
+	w.tick(2 * time.Minute)
+	files := []string{"knowledge/staging/maya--f.md", "knowledge/production/refunds.md", "members/maya.yaml", "outside.md", "tasks/maya/f/log.md"}
+	before := map[string]string{}
+	for _, f := range files {
+		before[f] = readFile(t, filepath.Join(w.ws, f))
+	}
+	bad := []string{"knowledge/prodution/refunds.md", "knowledge/production/refund.md", "knowledge/production/../../members/maya.yaml", "knowledge/production/../../outside.md", "knowledge/production"}
+	if os.Symlink(filepath.Join(w.ws, "outside.md"), filepath.Join(w.ws, "knowledge/production/link.md")) == nil {
+		bad = append(bad, "knowledge/production/link.md")
+	}
+	for _, note := range bad {
+		// The good note comes first: it must not be stamped either.
+		w.fail("task", "fold", "--task", "maya/f", "--note", "knowledge/production/refunds.md", "--note", note)
+		for _, f := range files {
+			if got := readFile(t, filepath.Join(w.ws, f)); got != before[f] {
+				t.Fatalf("--note %s changed %s:\n%s", note, f, got)
+			}
+		}
+	}
+	w.ok("task", "fold", "--task", "maya/f", "--note", "./knowledge/production/refunds.md", "--note", "knowledge/production/refunds.md")
+	if got := readFile(t, filepath.Join(w.ws, "knowledge/production/refunds.md")); !strings.Contains(got, "confirmed:") {
+		t.Fatalf("not stamped:\n%s", got)
+	}
+	if _, err := os.Stat(filepath.Join(w.ws, "knowledge/staging/maya--f.md")); err == nil {
+		t.Fatal("the staging copy should be gone")
+	}
+}

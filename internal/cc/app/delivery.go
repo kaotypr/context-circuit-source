@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -899,7 +900,30 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	defer unlock()
+	// Every note is checked and stamped in memory first: a mistyped one stops
+	// the fold with nothing written or removed.
+	stamped := map[string][]byte{}
+	var order []string
+	for _, n := range notes {
+		note, err := productionNote(c, n)
+		if err != nil {
+			return nil, err
+		}
+		if stamped[note] != nil {
+			continue
+		}
+		if stamped[note], err = stampNote(c, c.w.Path(filepath.FromSlash(note)), t); err != nil {
+			return nil, fmt.Errorf("%s: %w", note, err)
+		}
+		order = append(order, note)
+	}
 	paths := []string{rel(c, t.Dir)}
+	for _, note := range order {
+		if err := ws.WriteFile(c.w.Path(filepath.FromSlash(note)), stamped[note]); err != nil {
+			return nil, err
+		}
+		paths = append(paths, note)
+	}
 	for _, env := range c.w.Config.TestEnvs() {
 		p := diffPath(c, env.Name, t.Name)
 		if _, err := os.Stat(p); err == nil {
@@ -909,20 +933,8 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 			paths = append(paths, rel(c, p))
 		}
 	}
-	stamped := 0
-	for _, n := range notes {
-		full := c.w.Path(n)
-		if !strings.HasPrefix(filepath.ToSlash(n), "knowledge/production/") {
-			return nil, fmt.Errorf("%s is not a production note", n)
-		}
-		if err := stampNote(c, full, t); err != nil {
-			return nil, err
-		}
-		paths = append(paths, n)
-		stamped++
-	}
 	t.Log.CompletedAt = c.w.Stamp()
-	if err := t.AddEvent(ws.Event{Kind: "folded", At: t.Log.CompletedAt}, fmt.Sprintf("folded into %d production note(s)", stamped)); err != nil {
+	if err := t.AddEvent(ws.Event{Kind: "folded", At: t.Log.CompletedAt}, fmt.Sprintf("folded into %d production note(s)", len(order))); err != nil {
 		return nil, err
 	}
 	r := &Result{}
@@ -936,15 +948,44 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
-// stampNote records the production commit each touched note was confirmed
-// against, in its header.
-func stampNote(c *ctx, path string, t *ws.Task) error {
-	d, err := ws.ReadDoc(path)
+// productionNote returns a note's workspace path, cleaned, or an error when it
+// is not a Markdown file inside knowledge/production/.
+func productionNote(c *ctx, n string) (string, error) {
+	note := path.Clean(filepath.ToSlash(n))
+	if !strings.HasPrefix(note, "knowledge/production/") || !strings.HasSuffix(note, ".md") {
+		return "", fmt.Errorf("%s is not a production note", n)
+	}
+	full := c.w.Path(filepath.FromSlash(note))
+	st, err := os.Stat(full)
+	if err != nil || !st.Mode().IsRegular() {
+		return "", fmt.Errorf("there is no production note %s", note)
+	}
+	// A link inside the folder must not lead out of it.
+	base, err := filepath.EvalSymlinks(c.w.Path("knowledge", "production"))
 	if err != nil {
-		return err
+		return "", err
+	}
+	real, err := filepath.EvalSymlinks(full)
+	if err != nil {
+		return "", err
+	}
+	if in, err := filepath.Rel(base, real); err != nil || !filepath.IsLocal(in) {
+		return "", fmt.Errorf("%s leads outside knowledge/production/", note)
+	}
+	return note, nil
+}
+
+// stampNote returns the note with the production commit it was confirmed
+// against in its header.
+func stampNote(c *ctx, file string, t *ws.Task) ([]byte, error) {
+	d, err := ws.ReadDoc(file)
+	if err != nil {
+		return nil, err
 	}
 	var head map[string]any
-	_ = d.Decode(&head)
+	if err := d.Decode(&head); err != nil {
+		return nil, err
+	}
 	if head == nil {
 		head = map[string]any{}
 	}
@@ -960,11 +1001,7 @@ func stampNote(c *ctx, path string, t *ws.Task) error {
 		}
 	}
 	head["confirmed"] = confirmed
-	data, err := ws.Encode(head, d.Body)
-	if err != nil {
-		return err
-	}
-	return ws.WriteFile(path, data)
+	return ws.Encode(head, d.Body)
 }
 
 // saveOnBranch commits the paths on their own branch and pushes it, under the
