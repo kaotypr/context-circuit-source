@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // teammatePushes commits one file to the workspace's main from another clone.
@@ -96,4 +97,57 @@ func TestSaveConflictIsKeptOnABranch(t *testing.T) {
 	if readFile(t, filepath.Join(w.ws, "shared.txt")) != "theirs\n" || readFile(t, filepath.Join(w.ws, "notes.txt")) != "my edit\n" {
 		t.Fatal("the checkout should hold the new main and the unrelated edit")
 	}
+}
+
+// world26 is a 2.6 workspace holding the given records.
+func world26(t *testing.T, files map[string]string) *world {
+	t.Helper()
+	w := &world{t: t, ws: t.TempDir(), forge: &fakeForge{}, now: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)}
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	for _, who := range []string{"AUTHOR", "COMMITTER"} {
+		t.Setenv("GIT_"+who+"_NAME", "t")
+		t.Setenv("GIT_"+who+"_EMAIL", "t@example.com")
+	}
+	w.write("workspace.yaml", "version: 3\nname: shop\npurpose: Sell\nrepositories:\n  shop:\n    url: https://github.com/acme/shop.git\n    default_branch: main\nrelationships: []\n")
+	w.write("members.yaml", "members:\n  maya:\n    name: Maya\n    roles: [maintainer]\n")
+	for p, body := range files {
+		w.write(p, body)
+	}
+	git(t, w.ws, "init", "--quiet", "-b", "main")
+	git(t, w.ws, "add", "-A")
+	git(t, w.ws, "commit", "--quiet", "-m", "2.6")
+	return w
+}
+
+// Intents of one person that share a slug stay separate tasks.
+func TestMigrateKeepsIntentsWithOneSlugApart(t *testing.T) {
+	long := strings.Repeat("a", 64)
+	head := func(id, more string) string {
+		return "---\nid: " + id + "\ncreated_by: maya\ncreated_at: 2026-11-01T00:00:00Z\n" + more + "---\n# T\n\nbody of " + id + "\n"
+	}
+	w := world26(t, map[string]string{
+		"intent/i100-fix-login.md":          head("i100", ""),
+		"intent/i105-fix-login.md":          head("i105", ""),
+		"intent/_archive/i090-fix-login.md": head("i090", "completed_at: 2026-11-02T00:00:00Z\n"),
+		"plans/p1000-fix-login.md":          head("p1000", "repositories: [shop]\n"),
+		"intent/i110-" + long + ".md":       head("i110", ""),
+		"intent/i111-" + long + ".md":       head("i111", ""),
+	})
+	if out := w.ok("migrate"); !strings.Contains(out, "i105 becomes maya/fix-login-i105") {
+		t.Fatalf("the preview names the new name:\n%s", out)
+	}
+	w.ok("migrate", "--confirm")
+	for p, id := range map[string]string{
+		"tasks/_archive/maya/fix-login":     "i090",
+		"tasks/maya/fix-login-i100":         "i100",
+		"tasks/maya/fix-login-i105":         "i105",
+		"tasks/maya/fix-login-p1000":        "p1000",
+		"tasks/maya/" + long:                "i110",
+		"tasks/maya/" + long[:59] + "-i111": "i111",
+	} {
+		if got := readFile(t, filepath.Join(w.ws, p, "intent.md")); !strings.Contains(got, "body of "+id) {
+			t.Errorf("%s does not hold %s:\n%s", p, id, got)
+		}
+	}
+	w.ok("task", "show", "--task", "maya/fix-login-i105")
 }

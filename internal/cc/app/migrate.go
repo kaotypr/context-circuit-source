@@ -336,6 +336,7 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		}
 	}
 	tasks, done := 0, 0
+	names := map[ws.TaskName]bool{}
 	makeTask := func(lead *v2Record, plans []*v2Record, carried bool) {
 		owner := lead.CreatedBy
 		if owner == "" {
@@ -345,6 +346,15 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 			owner = "unknown"
 		}
 		n := ws.TaskName{Member: owner, Slug: lead.slug}
+		if names[n] {
+			// 2.6 told records apart by ID; a task is known by its name.
+			n.Slug = slugWithID(lead.slug, lead.ID)
+			for i := 2; names[n]; i++ {
+				n.Slug = slugWithID(lead.slug, fmt.Sprintf("%s-%d", lead.ID, i))
+			}
+			m.say("%s becomes %s, because %s already has a task named %s", lead.ID, n, owner, lead.slug)
+		}
+		names[n] = true
 		dir := "tasks/"
 		// 2.6 records completion on plans (completed_at); an intent is done
 		// when every plan it has is done, and an intent with no plans only
@@ -617,6 +627,14 @@ func commitAt(root, repo, branch, date string) string {
 func branchExists(root string, cfg *ws.Config, repo, branch string) bool {
 	dir := filepath.Join(root, "repositories", repo)
 	return gitx.IsRepo(dir) && gitx.BranchRef(dir, branch) != ""
+}
+
+// slugWithID adds a record's ID to its slug, within a slug's length limit.
+func slugWithID(slug, id string) string {
+	if most := 64 - len(id) - 1; len(slug) > most {
+		slug = strings.TrimRight(slug[:most], "-")
+	}
+	return slug + "-" + id
 }
 
 func readRecords(root string) ([]*v2Record, error) {
