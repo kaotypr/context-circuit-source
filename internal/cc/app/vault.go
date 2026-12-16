@@ -453,6 +453,7 @@ func vaultRun(c *ctx, args []string) (*Result, error) {
 				code, _, err := vault.TOTP(v, c.Now())
 				if err == nil {
 					env = append(env, vault.EnvVar(n, "otp")+"="+code)
+					values = append(values, code)
 				}
 			}
 			env = append(env, vault.EnvVar(n, f)+"="+v)
