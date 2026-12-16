@@ -437,3 +437,18 @@ func TestFoldForReviewRespectsSharing(t *testing.T) {
 		t.Fatalf("pushed %s", b)
 	}
 }
+
+// env check prints what it found, not only that it found something.
+func TestEnvCheckPrintsItsFindings(t *testing.T) {
+	w := newWorld(t)
+	p := filepath.Join(w.ws, "workspace.yaml")
+	w.write("workspace.yaml", strings.ReplaceAll(readFile(t, p), "default_branch: main", "default_branch: nope"))
+	out, errs, code := w.run("env", "check")
+	if code != 1 || !strings.Contains(out, "must fix: shop: production branch nope does not exist") || !strings.Contains(out, "refused: 1 problem(s) above must be fixed") {
+		t.Fatalf("exit %d\n%s%s", code, out, errs)
+	}
+	out, _, code = w.run("env", "check", "--json")
+	if code != 1 || !strings.Contains(out, `"production branch nope does not exist"`) {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+}

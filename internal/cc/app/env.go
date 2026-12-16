@@ -290,21 +290,26 @@ func envCheck(c *ctx, args []string) (*Result, error) {
 	}
 	for _, f := range findings {
 		line := fmt.Sprintf("%s: %s", f.Subject, f.Text)
+		if f.Kind == "refuse" {
+			line = "must fix: " + line
+		}
 		if f.Settle != "" {
 			line += " — " + f.Settle
 		}
 		r.Say("%s", line)
 	}
-	return r, errRefusedFindings(findings)
-}
-
-func errRefusedFindings(f []Finding) error {
-	for _, x := range f {
-		if x.Kind == "refuse" {
-			return fmt.Errorf("%d problem(s) above must be fixed", len(f))
+	// The findings are the answer, so they are printed with the refusal.
+	must := 0
+	for _, f := range findings {
+		if f.Kind == "refuse" {
+			must++
 		}
 	}
-	return nil
+	if must > 0 {
+		r.Exit = 1
+		r.Say("refused: %d problem(s) above must be fixed", must)
+	}
+	return r, nil
 }
 
 func envFindings(c *ctx, readForge bool) []Finding {
