@@ -105,6 +105,7 @@ func world26(t *testing.T, files map[string]string) *world {
 	t.Helper()
 	w := &world{t: t, ws: t.TempDir(), forge: &fakeForge{}, now: time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)}
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	for _, who := range []string{"AUTHOR", "COMMITTER"} {
 		t.Setenv("GIT_"+who+"_NAME", "t")
 		t.Setenv("GIT_"+who+"_EMAIL", "t@example.com")
