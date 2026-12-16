@@ -121,7 +121,8 @@ that is only in staging is never described as live.
 - Approving a goal, and answering its open questions.
 - Every request, merge, revert and deletion. A person always merges production.
 - Whether your task records are shared with the team as you go.
-- Secrets. No record holds one; test logins can be kept in an encrypted vault,
+- Secrets. No record holds one; test logins can be kept in an encrypted vault, typed
+  into a password window on your own computer,
   and production has none.
 
 ## Workspace layout

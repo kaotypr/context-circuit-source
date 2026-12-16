@@ -86,11 +86,18 @@ each environment has, never the values.
   where the environment sets `reveal: allow`. Otherwise offer `vault run`, or
   the person logs in themselves.
 - A missing value: `vault declare ENV NAME --kind login|token|value --for
-  TEXT`, then ask the member to run `vault set ENV NAME` in their own
-  terminal. Never ask for a secret in the chat, never write one into a record
+  TEXT`, then offer: "Shall I open a window on your computer for you to type
+  it into? I won't see it." On yes, say which account it is for and run
+  `vault set ENV NAME --window`. A login asks for the user name, the password
+  and an optional 2FA key, one window each. It waits up to 5 minutes per
+  window, so run it with a long timeout or in the background. If it reports
+  that no window can open here (a remote or cloud session, or no desktop), or
+  the member prefers it, they run the same command without `--window` in their
+  own terminal on a computer with this workspace. Never open a window the
+  person did not say yes to. Never ask for a secret in the chat, never write one into a record
   or a code repository, and never use one in production.
-- A new member runs `vault key`; then someone who already has access runs
-  `vault rekey`. When someone leaves, rekey and offer to change those test
+- For a new member, run `vault key` on their computer; then someone who already
+  has access has `vault rekey` run on theirs. When someone leaves, rekey and offer to change those test
   passwords.
 
 On a stated result ("works, the 14:30 booking got today's slot"): `task

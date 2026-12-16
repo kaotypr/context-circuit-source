@@ -99,7 +99,7 @@ upgrade [--to VERSION] [--confirm] [--author MEMBER] preview, then make one comm
 
 vault key [--replace]        make this machine's vault key and put its public half in your member file
 vault declare ENV NAME --kind login|token|value --for TEXT declare a test secret an environment needs (name only, never the value)
-vault set ENV NAME [--field F] store a value, typed by the member in their own terminal, encrypted to every member
+vault set ENV NAME [--field F] [--window] store a value, encrypted to every member: with --window the member types it into a password box that opens on this computer, without it into their own terminal
 vault list [--env ENV]       the declared test secrets and which have values; never the values
 vault run --env ENV [--task T] [--only NAME,...] -- COMMAND... run a command with the secrets as CC_<NAME>_<FIELD> variables, values masked in its output
 vault otp ENV NAME [--task T] the current 2FA code for a login with a totp seed

@@ -76,7 +76,8 @@ as agent-checked). A bare "ok" never records a check; the CLI refuses it.
   (`task decide`).
 - No secrets in any record. Test accounts are a reference, never a value.
   Test secrets live in the workspace vault (cc-deliver): never ask for one in
-  the chat; the member types it with `vault set` in their own terminal. Use
+  the chat. Offer to open a password window on their computer (`vault set
+  ENV NAME --window`), or they run `vault set` in their own terminal. Use
   them through `vault run`, which masks them. Production has no vault.
 - Records: the CLI writes front matter; you write the bodies. Never hand-edit
   front matter.

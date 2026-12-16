@@ -24,7 +24,7 @@ func init() {
 	register(
 		command{name: "vault key", usage: "[--replace]", summary: "make this machine's vault key and put its public half in your member file", run: vaultKey},
 		command{name: "vault declare", usage: "ENV NAME --kind login|token|value --for TEXT", summary: "declare a test secret an environment needs (name only, never the value)", run: vaultDeclare},
-		command{name: "vault set", usage: "ENV NAME [--field F]", summary: "store a value, typed by the member in their own terminal, encrypted to every member", run: vaultSet},
+		command{name: "vault set", usage: "ENV NAME [--field F] [--window]", summary: "store a value, encrypted to every member: with --window the member types it into a password box that opens on this computer, without it into their own terminal", run: vaultSet},
 		command{name: "vault list", usage: "[--env ENV]", summary: "the declared test secrets and which have values; never the values", run: vaultList},
 		command{name: "vault run", usage: "--env ENV [--task T] [--only NAME,...] -- COMMAND...", summary: "run a command with the secrets as CC_<NAME>_<FIELD> variables, values masked in its output", run: vaultRun},
 		command{name: "vault otp", usage: "ENV NAME [--task T]", summary: "the current 2FA code for a login with a totp seed", run: vaultOTP},
@@ -123,9 +123,9 @@ func logVaultRead(c *ctx, env, what, task string, entries []string) {
 
 func missingValue(env, name string) *Next {
 	return &Next{
-		Offer:   fmt.Sprintf("%s in %s has no value yet. Ask the member to run this in their own terminal (never paste a secret into the chat):", name, env),
-		Options: []Option{{Label: "Store it now", Covers: fmt.Sprintf("context-circuit vault set %s %s", env, name)}, {Label: "Test without it"}},
-		Why:     "values are typed into the terminal, so they never reach the conversation",
+		Offer:   fmt.Sprintf("%s in %s has no value yet. Shall I open a window on your computer for you to type it into? (Never paste a secret into the chat.)", name, env),
+		Options: []Option{{Label: "Store it now", Covers: fmt.Sprintf("vault set %s %s --window", env, name)}, {Label: "I'll type it in my own terminal", Covers: fmt.Sprintf("the member runs vault set %s %s", env, name)}, {Label: "Test without it"}},
+		Why:     "what is typed goes straight into the encrypted vault, so it never reaches the conversation",
 	}
 }
 
@@ -257,6 +257,20 @@ func readSecret(c *ctx, prompt string) (string, error) {
 	return strings.TrimSpace(v), nil
 }
 
+// vaultAsk words one window, saying whose request it is and what the value is
+// for, so nobody types a password into a box they cannot place.
+func vaultAsk(env, name, field string, e ws.VaultEntry) Ask {
+	what := map[string]string{"user": "user name", "totp": "2FA setup key (leave it empty if the login has none)"}[field]
+	if what == "" {
+		what = field
+	}
+	return Ask{
+		Title:  "Context Circuit: " + env + " test vault",
+		Text:   fmt.Sprintf("Type the %s for %s in %s.\n\nFor: %s\n\nUse a test account only. It is stored encrypted and is not shown in the chat.", what, name, env, strings.Join(strings.Fields(e.For), " ")),
+		Hidden: field != "user",
+	}
+}
+
 func vaultSet(c *ctx, args []string) (*Result, error) {
 	if len(args) < 2 || strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[1], "-") {
 		return nil, usage("name the environment and the entry")
@@ -264,6 +278,7 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 	envName, name := args[0], args[1]
 	fs := c.flags("vault set")
 	field := fs.String("field", "", "")
+	window := fs.Bool("window", false, "")
 	if err := parse(fs, args[2:]); err != nil {
 		return nil, err
 	}
@@ -293,18 +308,12 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 		}
 		fields = []string{*field}
 	}
-	unlock, err := c.w.Lock()
-	if err != nil {
+	// A vault this member cannot open is said before they type anything, and
+	// nothing is locked while they do.
+	if _, err := openVault(c, envName); err != nil {
 		return nil, err
 	}
-	defer unlock()
-	s, err := openVault(c, envName)
-	if err != nil {
-		return nil, err
-	}
-	if s[name] == nil {
-		s[name] = map[string]string{}
-	}
+	typed := map[string]string{}
 	var stored []string
 	for _, f := range fields {
 		optional := f == "totp"
@@ -312,7 +321,13 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 		if optional {
 			prompt = fmt.Sprintf("%s totp seed (base32, Enter to skip): ", name)
 		}
-		v, err := readSecret(c, prompt)
+		var v string
+		if *window {
+			v, err = c.Window(c.Context, vaultAsk(envName, name, f, entry))
+			v = strings.TrimSpace(v)
+		} else {
+			v, err = readSecret(c, prompt)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -327,8 +342,23 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 				return nil, err
 			}
 		}
-		s[name][f] = v
+		typed[f] = v
 		stored = append(stored, f)
+	}
+	unlock, err := c.w.Lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	s, err := openVault(c, envName)
+	if err != nil {
+		return nil, err
+	}
+	if s[name] == nil {
+		s[name] = map[string]string{}
+	}
+	for f, v := range typed {
+		s[name][f] = v
 	}
 	n, err := sealVault(c, envName, s)
 	if err != nil {
@@ -687,7 +717,7 @@ func vaultFindings(c *ctx) []Finding {
 		}
 		for _, n := range ws.SortedKeys(e.Vault) {
 			if len(s[n]) == 0 {
-				res = append(res, Finding{Kind: "warn", Subject: e.Name, Text: fmt.Sprintf("vault entry %s has no value", n), Settle: fmt.Sprintf("a member runs vault set %s %s in their own terminal", e.Name, n)})
+				res = append(res, Finding{Kind: "warn", Subject: e.Name, Text: fmt.Sprintf("vault entry %s has no value", n), Settle: fmt.Sprintf("offer to open a window for it: vault set %s %s --window", e.Name, n)})
 			}
 		}
 		for _, n := range ws.SortedKeys(s) {

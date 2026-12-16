@@ -69,8 +69,9 @@ edited is kept and named, not overwritten.
 Test secrets (logins, tokens, 2FA seeds) are declared per test environment in
 `workspace.yaml` and stored in `vault/<env>.age`, encrypted with age to every
 member's public key (`vault_key` in their member file). Each private key stays
-on its own machine, outside the workspace. A member types a value into their
-own terminal with `vault set`; the agent uses it through `vault run`, which
+on its own machine, outside the workspace. A member types a value into a
+password window the agent opens on their computer (`vault set --window`), or
+into their own terminal with `vault set`, so it never enters the chat; the agent uses it through `vault run`, which
 passes it as `CC_<NAME>_<FIELD>` and masks it in the output, and reads it
 itself only where the environment sets `reveal: allow`. Production has no
 vault. A new member runs `vault key`, and someone with access runs `vault

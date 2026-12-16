@@ -62,7 +62,9 @@ type Env struct {
 	Version string
 	// ForgeExec runs gh or glab; tests replace it.
 	ForgeExec forge.Exec
-	Now       func() time.Time
+	// Window asks for one value in a window on this computer; tests replace it.
+	Window func(context.Context, Ask) (string, error)
+	Now    func() time.Time
 	// Getenv reads the environment; tests replace it.
 	Getenv func(string) string
 }
@@ -111,6 +113,9 @@ func Run(goctx context.Context, args []string, e *Env) int {
 	}
 	if e.Dir == "" {
 		e.Dir, _ = os.Getwd()
+	}
+	if e.Window == nil {
+		e.Window = func(ctx context.Context, a Ask) (string, error) { return openWindow(ctx, e.Getenv, a) }
 	}
 	if e.In == nil {
 		e.In = os.Stdin

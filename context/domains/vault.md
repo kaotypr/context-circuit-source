@@ -27,6 +27,22 @@ themselves have to change.
 Production has no vault. A production credential in a repository is the
 mistake this is meant to prevent, not a case to support.
 
+## Giving a value without a terminal
+
+The member types it into a password box the CLI opens on their own computer, or
+into their own terminal. Either way it goes from them to the encrypted file. The
+agent starts the command and learns only which fields were stored.
+
+- The box is the system's own: AppleScript on macOS, Windows Forms on Windows,
+  zenity or kdialog on Linux. The CLI draws nothing and ships nothing for it.
+- It says which environment, account and purpose the value is for. A password box
+  nobody can place is one people learn to fill in without reading.
+- Those words are passed as data and never as script, because they come from a
+  shared file.
+- A remote session is refused, since the box would open on the wrong computer.
+- Nothing is stored unless every required value was given, and the workspace is
+  not locked while somebody types.
+
 ## Three ways to use a value
 
 | Way | Who sees it |
@@ -43,6 +59,8 @@ Owner:
 
 - `context-circuit-source@internal/cc/vault/vault.go` — keys, sealing, 2FA codes
   and masking.
+- `context-circuit-source@internal/cc/app/window.go` — the password box on each
+  system and how its ending is read.
 - `context-circuit-source@internal/cc/app/vault.go` — the commands and their
   refusals.
 - `context-circuit-source@product/v3/skills/cc-deliver/SKILL.md` — how the agent
