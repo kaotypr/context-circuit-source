@@ -600,7 +600,7 @@ func taskWhere(c *ctx, args []string) (*Result, error) {
 	}
 	if r.Next == nil && !t.Closed() && !t.Cancelled() {
 		for _, e := range a.Envs {
-			if e.Env != ws.Production && allAtLeast(e, where.Merged) && !allAtLeast(e, where.Confirmed) && !anyState(e, where.DeployFail) {
+			if e.Env != ws.Production && allAtLeast(e, where.Merged) && !allAtLeast(e, where.Confirmed) && deployedIn(c, t, e.Env, "confirmed") == nil {
 				r.Next = doesItWork(c, t, e.Env)
 				break
 			}

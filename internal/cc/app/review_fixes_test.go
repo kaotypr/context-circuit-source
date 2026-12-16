@@ -192,3 +192,65 @@ func TestMigrateCarriesSupportingFiles(t *testing.T) {
 	}
 	w.ok("task", "show", "--task", "maya/x")
 }
+
+// mergedInStaging takes a task through a merge into staging that has not
+// been deployed, and returns the merge commit.
+func mergedInStaging(w *world, task string) string {
+	w.t.Helper()
+	wt := w.readyTask(task, "shop", "services/**")
+	tip := w.commit(wt, task, "services/api/limit.txt", "changed by "+task+"\n")
+	w.ok("task", "deliver", "--task", task, "--env", "staging")
+	m := w.merge("cc/"+task+"--p1", "staging", "merge")
+	w.forge.addPull(len(w.forge.requests)+1, "cc/"+task+"--p1", "staging", tip, m, true, false)
+	w.fetchRepo()
+	w.tick(2 * time.Minute)
+	return m
+}
+
+// Nobody can have tried a change before its deploy finished.
+func TestNoConfirmationBeforeTheDeploySucceeds(t *testing.T) {
+	w := stagingWorld(t)
+	m := mergedInStaging(w, "maya/c")
+	confirm := []string{"task", "confirm", "--task", "maya/c", "--env", "staging", "--text", "works, a 4M refund went through"}
+	evidence := []string{"task", "evidence", "--task", "maya/c", "--env", "staging", "--text", "posted a refund, got 200"}
+	for _, state := range []string{"none", "running"} {
+		if state == "running" {
+			w.forge.deploy("staging", "deploy-staging", m, "")
+			w.tick(2 * time.Minute)
+		}
+		for _, args := range [][]string{confirm, evidence} {
+			if e := w.fail(args...); !strings.Contains(e, "has not succeeded yet") {
+				t.Fatalf("deploy %s: %s", state, e)
+			}
+		}
+		if out := w.ok("task", "where", "--task", "maya/c"); strings.Contains(out, "Does it work?") {
+			t.Fatalf("deploy %s: asked too early:\n%s", state, out)
+		}
+	}
+	w.forge.deploy("staging", "deploy-staging", m, "success")
+	if s := w.state("maya/c", "staging", ""); s.State != "running" {
+		t.Fatalf("nothing was confirmed: %+v", s)
+	}
+	if out := w.ok("task", "where", "--task", "maya/c"); !strings.Contains(out, "Does it work?") {
+		t.Fatalf("%s", out)
+	}
+	w.ok(evidence...)
+	w.ok(confirm...)
+}
+
+// Where no deploy job is set, or the forge cannot be read, whether it runs is
+// unknown and the person's word is accepted.
+func TestConfirmationWhenRunningIsUnknown(t *testing.T) {
+	w := newWorld(t)
+	w.ok("env", "add", "staging", "--branch", "staging")
+	mergedInStaging(w, "maya/u")
+	w.ok("task", "confirm", "--task", "maya/u", "--env", "staging", "--text", "works, I saw the new limit")
+	if s := w.state("maya/u", "staging", ""); s.State != "confirmed" {
+		t.Fatalf("%+v", s)
+	}
+
+	w = stagingWorld(t)
+	mergedInStaging(w, "maya/n")
+	w.forge.noLogin = true
+	w.ok("task", "confirm", "--task", "maya/n", "--env", "staging", "--text", "works, I saw the new limit")
+}

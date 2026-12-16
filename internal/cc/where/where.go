@@ -563,7 +563,7 @@ func (r *Reader) confirmation(t *ws.Task, c *Cell, env, dir string) {
 		stored = ev.Tips[c.Unit] // recorded before plans had their own files
 	}
 	if stored != "" && stored == c.Tip {
-		if c.State == RunningS || (c.State == Merged && c.Running != "no") || c.State == WaitRelease && env == ws.Production {
+		if c.State == RunningS || (c.State == Merged && c.Running != "no") {
 			c.State = Confirmed
 			if ev.Basis == "agent-checked" {
 				c.Evidence += fmt.Sprintf("; confirmed (agent-checked, accepted by %s)", ev.By)

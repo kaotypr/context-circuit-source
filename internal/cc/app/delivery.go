@@ -709,6 +709,12 @@ func deployedIn(c *ctx, t *ws.Task, env, what string) error {
 				return fmt.Errorf("%s is %s in %s; it can be %s once it is there", cellName(e, cell), cell.State, env, what)
 			case cell.State == where.Older:
 				return fmt.Errorf("%s holds an earlier version in %s; deliver the latest first", cellName(e, cell), env)
+			case cell.State == where.WaitRelease:
+				return fmt.Errorf("%s is merged but not released in %s yet, so what was tried is not this change; it can be %s once a release contains it", cellName(e, cell), env, what)
+			case cell.State == where.Merged && cell.DeployJob && cell.Running == "no":
+				// Unknown passes: without a deploy job, or a forge this machine
+				// can read, the person's word is the only evidence there is.
+				return fmt.Errorf("%s is merged in %s but its deploy job has not succeeded yet, so what was tried is not this change; it can be %s once it runs there", cellName(e, cell), env, what)
 			}
 		}
 	}
