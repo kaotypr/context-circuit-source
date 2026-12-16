@@ -254,3 +254,34 @@ func TestConfirmationWhenRunningIsUnknown(t *testing.T) {
 	w.forge.noLogin = true
 	w.ok("task", "confirm", "--task", "maya/n", "--env", "staging", "--text", "works, I saw the new limit")
 }
+
+// A newer run that has not finished, or was skipped or cancelled, replaced
+// nothing: what an earlier run deployed still runs. A newer failure counts.
+func TestNewerUnfinishedDeployKeepsTheEarlierSuccess(t *testing.T) {
+	w := stagingWorld(t)
+	deliverToStaging(w, "maya/h", "services/api/limit.txt")
+	w.ok("task", "confirm", "--task", "maya/h", "--env", "staging", "--text", "works, a 4M refund went through")
+	next := func(conclusion string) cellView {
+		writeFile(t, filepath.Join(w.server, "other.txt"), conclusion+"\n")
+		git(t, w.server, "add", "-A")
+		git(t, w.server, "commit", "--quiet", "--allow-empty", "-m", "other "+conclusion)
+		git(t, w.server, "push", "--quiet", "origin", "staging")
+		w.forge.deploy("staging", "deploy-staging", git(t, w.server, "rev-parse", "HEAD"), conclusion)
+		return w.state("maya/h", "staging", "")
+	}
+	for _, conclusion := range []string{"skipped", "cancelled", ""} {
+		if s := next(conclusion); s.State != "confirmed" || s.Running != "yes" {
+			t.Fatalf("newer run %q: %+v", conclusion, s)
+		}
+	}
+	if s := next("failure"); s.State != "deploy failed" {
+		t.Fatalf("newer failure: %+v", s)
+	}
+	// A retry under way is neither failed nor running yet.
+	if s := next(""); s.State != "merged" || s.Running != "no" {
+		t.Fatalf("retry after a failure: %+v", s)
+	}
+	if s := next("success"); s.State != "confirmed" {
+		t.Fatalf("retry succeeded: %+v", s)
+	}
+}

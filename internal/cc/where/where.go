@@ -527,28 +527,53 @@ func (r *Reader) cell(t *ws.Task, p *ws.Plan, env string) Cell {
 			c.Missing = append(c.Missing, "forge: "+err.Error())
 			c.Evidence += "; the pipeline could not be read, so running is unknown"
 		} else {
-			c.Running = "no"
-			for _, j := range jobs {
-				if gitx.Resolve(dir, j.SHA) == "" || !gitx.IsAncestor(dir, point, j.SHA) {
-					continue
-				}
-				c.Job, c.JobURL = j.Name, j.URL
-				switch j.Status {
-				case forge.Success:
-					c.State, c.Running = RunningS, "yes"
-					c.Evidence += fmt.Sprintf("; deploy job %s succeeded on %s", j.Name, short(j.SHA))
-				case forge.Failed:
-					c.State = DeployFail
-					c.Evidence += fmt.Sprintf("; deploy job %s failed on %s", j.Name, short(j.SHA))
-				default:
-					c.Evidence += fmt.Sprintf("; deploy job %s is %s", j.Name, j.Status)
-				}
-				break
-			}
+			readJobs(&c, dir, point, jobs)
 		}
 	}
 	r.confirmation(t, &c, env, dir)
 	return c
+}
+
+// readJobs tells from the deploy job's recent runs, newest first, whether point
+// is running. The newest run that finished decides: one that is still going,
+// was skipped or was cancelled replaced nothing, so an earlier success stands.
+func readJobs(c *Cell, dir, point string, jobs []forge.Job) {
+	c.Running = "no"
+	var newer *forge.Job // the newest run that did not finish
+	going := false
+	for i, j := range jobs {
+		if gitx.Resolve(dir, j.SHA) == "" || !gitx.IsAncestor(dir, point, j.SHA) {
+			continue
+		}
+		switch {
+		case j.Status == forge.Success:
+			c.State, c.Running = RunningS, "yes"
+			c.Evidence += fmt.Sprintf("; deploy job %s succeeded on %s", j.Name, short(j.SHA))
+		case j.Status == forge.Failed && !going:
+			c.State = DeployFail
+			c.Evidence += fmt.Sprintf("; deploy job %s failed on %s", j.Name, short(j.SHA))
+		case j.Status == forge.Failed:
+			// A new run is under way after the failure: not failed, not running.
+		default:
+			if newer == nil {
+				newer = &jobs[i]
+			}
+			going = going || j.Status == forge.Running
+			continue
+		}
+		if c.State != Merged {
+			c.Job, c.JobURL = j.Name, j.URL
+		}
+		break
+	}
+	switch {
+	case newer == nil:
+	case c.Job == "":
+		c.Job, c.JobURL = newer.Name, newer.URL
+		c.Evidence += fmt.Sprintf("; deploy job %s is %s", newer.Name, newer.Status)
+	default:
+		c.Evidence += fmt.Sprintf("; its newer run on %s is %s", short(newer.SHA), newer.Status)
+	}
 }
 
 // confirmation upgrades a cell to confirmed when a person confirmed this
