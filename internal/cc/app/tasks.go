@@ -456,21 +456,32 @@ func pathOverlap(a, b []string) string {
 		for _, y := range b {
 			px, py := globPrefix(x), globPrefix(y)
 			if strings.HasPrefix(px, py) || strings.HasPrefix(py, px) {
-				if len(px) > len(py) {
-					return px
+				if len(px) < len(py) {
+					px = py
 				}
-				return py
+				if px == "" {
+					return "the whole repository"
+				}
+				return px
 			}
 		}
 	}
 	return ""
 }
 
+// globPrefix returns the text every path matching p starts with: a folder or
+// file ending in "/", a name cut where its wildcard starts (src/foo for
+// src/foo*), or "" when p can match anywhere.
 func globPrefix(p string) string {
-	if i := strings.IndexAny(p, "*?["); i >= 0 {
-		p = p[:i]
+	name := ""
+	if i := strings.IndexAny(p, "*?[{"); i >= 0 {
+		cut := strings.LastIndexByte(p[:i], '/') + 1
+		p, name = p[:cut], p[cut:i]
 	}
-	return path.Clean("/" + p)[1:] + "/"
+	if p = path.Clean("/" + p)[1:]; p != "" {
+		p += "/"
+	}
+	return p + name
 }
 
 func dedupe(s []string) []string {

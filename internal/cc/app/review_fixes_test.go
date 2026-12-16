@@ -466,3 +466,28 @@ func TestApproveRefusesAnEmptyGoal(t *testing.T) {
 	w.write("tasks/maya/s/intent.md", strings.Replace(readFile(t, p), "what the person gets. -->\n", "what the person gets. -->\n\nRefunds up to 5M go through\n", 1))
 	w.ok(approve...)
 }
+
+func TestPathOverlapWithWildcards(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{
+		{"**/*.go", "services/api/", true},
+		{"**", "services/api/**", true},
+		{"**", "*.md", true},
+		{"src/foo*", "src/foobar/x.go", true},
+		{"src/foo*", "src/", true},
+		{"src/foo*", "src/f*", true},
+		{"src/{a,b}/**", "src/a/x.go", true},
+		{"./services/api/**", "services/api/limit.txt", true},
+		{"src/foo*", "src/bar.go", false},
+		{"src/foo", "src/foobar/x.go", false},
+		{"services/api/**", "services/web/**", false},
+	} {
+		for _, p := range [][2]string{{c.a, c.b}, {c.b, c.a}} {
+			if got := pathOverlap([]string{p[0]}, []string{p[1]}); (got != "") != c.want {
+				t.Errorf("%s and %s: %q", p[0], p[1], got)
+			}
+		}
+	}
+}
