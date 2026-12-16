@@ -10,7 +10,7 @@ import (
 )
 
 func TestV3Template(t *testing.T) {
-	files, err := assets.V3Files()
+	files, err := assets.V3Files("3.0.0-dev")
 	if err != nil {
 		t.Fatal(err)
 	}

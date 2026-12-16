@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	assets "github.com/kaotypr/context-circuit-source"
 	"time"
 )
 
@@ -145,7 +147,11 @@ func TestMigrateRealShape(t *testing.T) {
 		t.Error("an intent with an unfinished plan stays open")
 	}
 	tb, _ := os.ReadFile(filepath.Join(dir, ".tembiter/config.json"))
-	if !strings.Contains(string(tb), `"version": "v3.0.0"`) || !strings.Contains(string(tb), `"extra": true`) || !strings.Contains(string(tb), "platform/context-circuit.git") {
+	shipped, err := assets.V3Files("3.0.0-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(tb), `"version": "v`+strings.TrimSpace(string(shipped[".cc/VERSION"]))+`"`) || !strings.Contains(string(tb), `"extra": true`) || !strings.Contains(string(tb), "platform/context-circuit.git") {
 		t.Errorf("tembiter file:\n%s", tb)
 	}
 	cs, _ := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))

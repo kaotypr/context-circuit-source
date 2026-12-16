@@ -60,6 +60,7 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		root = c.workspace
 	}
 	root, _ = filepath.Abs(root)
+	var registry map[string]string
 	if data, err := os.ReadFile(filepath.Join(root, "workspace.yaml")); err == nil {
 		cfg, err := ws.ParseConfig(data)
 		if err != nil {
@@ -68,11 +69,14 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		if cfg.Name != "" {
 			return nil, fmt.Errorf("this folder is already the workspace %q", cfg.Name)
 		}
+		// A template published elsewhere names where its CLI comes from.
+		registry = cfg.CLIRegistry
 	}
 	if len(roles) == 0 {
 		roles = multi{"maintainer"}
 	}
 	cfg := ws.NewConfig(*name, *purpose)
+	cfg.CLIRegistry = registry
 	w := &ws.Workspace{Root: root, Config: cfg, Now: c.Now}
 	if err := w.SaveConfig(); err != nil {
 		return nil, err
@@ -80,7 +84,7 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 	if err := w.SaveMember(ws.Member{ID: *member, Name: *memberName, Roles: roles}); err != nil {
 		return nil, err
 	}
-	tmpl, err := assets.V3Files()
+	tmpl, err := assets.V3Files(c.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +96,8 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		if _, err := os.Stat(full); err == nil {
 			continue
 		}
-		if err := ws.WriteFile(full, body); err != nil {
+		if err := writeTemplateFile(root, path, body); err != nil {
 			return nil, err
-		}
-		if strings.HasSuffix(path, "/cli") || strings.HasSuffix(path, ".sh") {
-			_ = os.Chmod(full, 0o755)
 		}
 	}
 	for path, body := range seedFiles() {

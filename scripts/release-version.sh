@@ -33,7 +33,7 @@ label_pattern='^[a-z]{1,20}$'
 printf '%s\n' "$label" | grep -Eq "$label_pattern" || fail "invalid label: $label (1-20 lowercase letters)"
 for word in $reserved_labels; do [ "$label" != "$word" ] || fail "reserved label: $label"; done
 [ -f "$variant" ] || fail 'CC_VERSION_SUFFIX is set but release/variant.env is missing on this ref'
-printf '%s\n' "$base" | grep -Eq '^2\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || fail "a variant builds only on a stable base: $base"
+printf '%s\n' "$base" | grep -Eq '^[23]\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || fail "a variant builds only on a stable base: $base"
 # Parsed, never sourced: the file is data, and a stray \r fails the counter loudly.
 counter=
 counter_seen=

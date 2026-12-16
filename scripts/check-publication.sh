@@ -15,6 +15,8 @@ export MAINTAINER_NAME=Fixture MAINTAINER_EMAIL=fixture@example.invalid
 # Set rather than inherited: the GitLab template job runs this with FORGE=gitlab.
 export FORGE=github CLI_REPOSITORY_URL=https://example.invalid/fixture/cli
 export CC_FIXTURE_BINARY="$cc_fixture_binary"
+# The binary's major version decides which template it exports.
+case "$("$cc_fixture_binary" version)" in 2.*) export CC_FIXTURE_META=.context-circuit ;; *) export CC_FIXTURE_META=.cc ;; esac
 mkdir -p "$work/source/scripts" "$work/source/release/requests/template" "$work/template"
 cp "$source_root/scripts/publish-template.sh" "$work/source/scripts/"
 mkdir -p "$work/source/product" "$work/source/release/template-repo"
@@ -38,7 +40,7 @@ out=$2
 version=$3
 mkdir -p "$out"
 "$CC_FIXTURE_BINARY" template export --path "$out/context-circuit-$version" >/dev/null
-printf '%s\n' "${version#v}" > "$out/context-circuit-$version/.context-circuit/VERSION"
+printf '%s\n' "${version#v}" > "$out/context-circuit-$version/$CC_FIXTURE_META/VERSION"
 (cd "$out/context-circuit-$version" && tar -cf - .) | gzip -n > "$out/context-circuit-$version.tar.gz"
 if [ -n "${CC_FIXTURE_DIRTY_TARGET:-}" ]; then printf 'Edit during build\n' > "$CC_FIXTURE_DIRTY_TARGET/keep.local"; fi
 ASSEMBLER
@@ -94,7 +96,7 @@ grep -q 'unknown FORGE' "$work/bogus-forge.log"
 [ ! -e "$work/source/dist/v2.0.0-test" ]
 publish > "$work/published.log"
 [ "$(git -C "$work/template" log -1 --format='%B')" = 'chore(release): publish v2.0.0-test' ]
-[ "$(cat "$work/template/.context-circuit/VERSION")" = 2.0.0-test ]
+[ "$(cat "$work/template/$CC_FIXTURE_META/VERSION")" = 2.0.0-test ]
 git -C "$work/template" rev-parse --verify 'refs/tags/v2.0.0-test^{commit}' >/dev/null
 [ -z "$(git -C "$work/template" status --porcelain --untracked-files=all)" ]
 [ -f "$work/source/dist/v2.0.0-test/context-circuit-v2.0.0-test.tar.gz" ]
@@ -128,7 +130,7 @@ cmp -s "$work/source/product/assets/readme/logo.webp" "$work/template/assets/rea
 for owned in LICENSE README.md CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md assets; do
   [ ! -e "$work/exported/$owned" ] || { printf 'FAIL: %s reached a workspace root\n' "$owned" >&2; exit 1; }
 done
-[ ! -e "$work/exported/.context-circuit/LICENSE" ] || { printf 'FAIL: a license reached .context-circuit\n' >&2; exit 1; }
+[ ! -e "$work/exported/$CC_FIXTURE_META/LICENSE" ] || { printf 'FAIL: a license reached %s\n' "$CC_FIXTURE_META" >&2; exit 1; }
 # A project is materialized from the published tag with `git archive`, so prove
 # against git itself that export-ignore holds rather than trusting the file.
 git -C "$work/template" archive 'v2.0.0-test' | tar -tf - | sed 's|^\./||' > "$work/archived"

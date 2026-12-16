@@ -15,9 +15,17 @@ var v3 embed.FS
 // still yields the skill's name and description.
 var skillHead = regexp.MustCompile(`^---\r?\nname: ([^\r\n]+)\r?\ndescription: ([^\r\n]+)\r?\n---\r?\n`)
 
+// releasedV3 is a version the installers accept: 3.0.0, 3.0.0-rc.1 or a
+// variant's 3.0.0-acme.2. A source build's 3.0.0-dev is none of them.
+var releasedV3 = regexp.MustCompile(`^3\.\d+\.\d+(-[a-z]+\.\d+)?$`)
+
 // V3Files resolves the v3 blank workspace from its manifest, adding a
 // pointer to each skill for every host that discovers skills by folder.
-func V3Files() (map[string][]byte, error) {
+//
+// The workspace pins cli, the version of the CLI that writes it, so a release
+// candidate pins itself and not a 3.0.0 nobody can install yet. A source build
+// is no release, so it pins product/v3/CLI_VERSION.
+func V3Files(cli string) (map[string][]byte, error) {
 	manifest, err := v3.ReadFile("scripts/release-manifest-v3.txt")
 	if err != nil {
 		return nil, err
@@ -43,6 +51,15 @@ func V3Files() (map[string][]byte, error) {
 		}
 		if err != nil {
 			return nil, err
+		}
+		switch {
+		case fields[0] == "product/v3/CLI_VERSION" && releasedV3.MatchString(cli):
+			data = []byte(cli + "\n")
+		case fields[0] == "product/v3/VERSION":
+			// Once the repository releases 3.x, its own version file decides.
+			if v, err := bundled.ReadFile("VERSION"); err == nil && strings.HasPrefix(string(v), "3.") {
+				data = v
+			}
 		}
 		files[fields[1]] = data
 		if name, ok := strings.CutPrefix(fields[1], ".cc/skills/"); ok && strings.HasSuffix(name, "/SKILL.md") {

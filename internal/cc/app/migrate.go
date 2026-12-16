@@ -96,7 +96,7 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	if isRepo && !gitx.Clean(root) {
 		return nil, errors.New("the workspace has uncommitted changes; commit or put them aside, pull, and run migrate again")
 	}
-	plan, err := planMigration(root, &old, *author)
+	plan, err := planMigration(root, &old, *author, c.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func (m *migration) say(format string, a ...any) {
 	m.steps = append(m.steps, Step{What: fmt.Sprintf(format, a...)})
 }
 
-func planMigration(root string, old *v2Config, author string) (*migration, error) {
+func planMigration(root string, old *v2Config, author, cli string) (*migration, error) {
 	m := &migration{writes: map[string][]byte{}}
 	cfg := ws.NewConfig(old.Name, old.Purpose)
 	cfg.WorkspaceRepository = old.WorkspaceRepository
@@ -184,7 +184,7 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 	}
 	m.writes["workspace.yaml"] = data
 	m.say("workspace.yaml: schema 3 to 4, with production only; each repository's default branch is its production branch")
-	v3files, err := assets.V3Files()
+	v3files, err := assets.V3Files(cli)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +207,8 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		m.writes[p] = b
 	}
 	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .cc/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")
-	m.say("the CLI pin moves to 3.0.0 in .cc/CLI_VERSION; .context-circuit/CLI_VERSION stays on purpose with the same pin, so a 2.6 CLI refuses this workspace and names 3.0.0 to install")
+	pin := strings.TrimSpace(string(v3files[".cc/CLI_VERSION"]))
+	m.say("the CLI pin moves to %s in .cc/CLI_VERSION; .context-circuit/CLI_VERSION stays on purpose with the same pin, so a 2.6 CLI refuses this workspace and names %s to install", pin, pin)
 	if b, err := os.ReadFile(filepath.Join(root, ".claude", "settings.json")); err == nil {
 		merged, err := mergeClaudeSettings(b, v3files[".claude/settings.json"])
 		if err != nil {

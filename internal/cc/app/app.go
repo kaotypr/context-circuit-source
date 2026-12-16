@@ -129,6 +129,7 @@ func Run(goctx context.Context, args []string, e *Env) int {
 			return 1
 		}
 		defer c.close()
+		c.notePin(cmd.name)
 	}
 	res, err := cmd.run(c, rest)
 	if err != nil {

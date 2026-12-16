@@ -6,11 +6,13 @@ product/v3/CLAUDE.md.in CLAUDE.md
 product/v3/GEMINI.md.in GEMINI.md
 product/v3/template/workspace.yaml workspace.yaml
 product/v3/template/gitignore.in .gitignore
+template/ignore.in .ignore
 product/v3/template/roles.yaml roles.yaml
 product/v3/docs/how-it-works.md .cc/docs/how-it-works.md
 product/v3/docs/commands.md .cc/docs/commands.md
 product/v3/launcher/cli.sh .cc/cli
 product/v3/launcher/cli.ps1 .cc/cli.ps1
+product/launcher/gitattributes .cc/.gitattributes
 product/v3/launcher/install.sh .cc/install.sh
 product/v3/launcher/install.ps1 .cc/install.ps1
 product/v3/host/claude-settings.json .claude/settings.json
