@@ -1,6 +1,6 @@
 ---
 name: cc-setup
-description: Create a workspace, join one, install or upgrade the pinned CLI, connect repositories with their services and live branches, declare environments and the production gate, and migrate a 2.6 workspace.
+description: Create a workspace, join one, install or upgrade the pinned CLI, borrow another team's knowledge, connect repositories with their services and live branches, declare environments and the production gate, and migrate a 2.6 workspace.
 ---
 
 # Setup
@@ -47,9 +47,35 @@ login in their member file. Ask the sharing question it returns, in their
 language. If the workspace has a vault, they run `vault key` and ask a
 teammate to run `vault rekey`. Code repositories are cloned only when a task needs them.
 
+After joining on any machine, `agent setup` writes the role definitions and
+extension skills, when the workspace uses them.
+
+## Borrowed knowledge
+
+`borrow add --id ID --url URL` reads another team's knowledge repository
+here. It is recorded for everyone and cloned read-only; `ask` searches it and
+`sync` keeps it current. A teammate who lacks it runs `borrow clone --id ID`.
+Quote it as theirs, never copy it into this workspace's notes, and never
+commit in it.
+
+## A newer 3.x
+
+`upgrade --to VERSION` previews. If that CLI is not installed, the refusal
+names the install command. On yes, `--confirm` makes one commit on branch
+`cc-upgrade-VERSION` for the team to review. Files the workspace edited are
+kept and listed: bring the new text into those by hand on the same branch.
+After the merge everyone pulls and installs that version.
+
+## A moved workspace
+
+If a workspace or checkout was moved and working copies stop responding, run
+`worktree repair`.
+
 ## From 2.6
 
 On a clean, pulled 2.6 workspace: `migrate` previews; on yes, `migrate
 --confirm` makes one commit on branch `cc-migrate-3.0.0`. Ask once whether
 `context/` described production, listing the notes it names. The team reviews
 and merges it as one workspace request; then each member installs 3.0.0.
+(`upgrade` does the same there.) Role settings, extensions and borrowed
+knowledge come along; scripts of extensions ask to be allowed again.

@@ -95,6 +95,8 @@ status                       your tasks first, then the team's: who, stage, wher
 
 template export --path NEW_DIRECTORY write the blank workspace files this CLI holds, for a release
 
+upgrade [--to VERSION] [--confirm] [--author MEMBER] preview, then make one commit on its own branch moving the workspace to this CLI's version (or --to): a 2.6 workspace is migrated, a 3.x one gets the new template files and pin
+
 vault key [--replace]        make this machine's vault key and put its public half in your member file
 vault declare ENV NAME --kind login|token|value --for TEXT declare a test secret an environment needs (name only, never the value)
 vault set ENV NAME [--field F] store a value, typed by the member in their own terminal, encrypted to every member

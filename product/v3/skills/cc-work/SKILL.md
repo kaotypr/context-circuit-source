@@ -68,7 +68,8 @@ waiting for it does not hold up the others, and editing it asks again.
    branch and prepares working copies under `.worktrees/`. A second plan in
    the same repository starts from the earlier plan's branch, so it waits: run
    `task start` again once that work is done. Say the order it reports; never
-   ask it.
+   ask it. On another machine, or if a working copy was deleted, `worktree
+   prepare --task T --plan P` makes it again on the same branch.
 2. Work in each working copy, following its plan. Every commit message ends
    with two trailer lines, `Task: <member>/<slug>` and `Plan: <plan>`. Push
    each branch after committing unless the workspace sets `keep_work: local`.

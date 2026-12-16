@@ -859,21 +859,8 @@ func (m *migration) apply(root string, isRepo bool) error {
 	}
 	gi := filepath.Join(root, ".gitignore")
 	cur, _ := os.ReadFile(gi)
-	add := ""
-	have := map[string]bool{}
-	for _, l := range ignoreLines(cur) {
-		have[strings.TrimPrefix(l, "/")] = true
-	}
-	for _, line := range m.ignore {
-		if !have[strings.TrimPrefix(line, "/")] {
-			add += line + "\n"
-		}
-	}
-	if add != "" {
-		if len(cur) > 0 && !bytes.HasSuffix(cur, []byte("\n")) {
-			add = "\n" + add
-		}
-		if err := os.WriteFile(gi, append(cur, []byte(add)...), 0o644); err != nil {
+	if merged := addIgnores(cur, m.ignore); !bytes.Equal(merged, cur) {
+		if err := os.WriteFile(gi, merged, 0o644); err != nil {
 			return err
 		}
 	}

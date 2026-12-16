@@ -359,16 +359,25 @@ func keys[V any](m map[string]V) []string {
 	return res
 }
 
-// Handles reports whether args name a v3 command. Anything else is still
-// served by the 2.6 command line until its group is ported.
-func Handles(args []string) bool {
-	c := &ctx{}
+// For26 reports whether these arguments are a command for a workspace still on
+// Context Circuit 2.6. Moving it, and what needs no workspace, is v3's.
+func For26(args []string) bool {
+	c := &ctx{Env: &Env{}}
 	args = c.globals(args)
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		return true
+		return false
 	}
-	cmd, _ := find(args)
-	return cmd != nil
+	if cmd, _ := find(args); cmd != nil && cmd.noWorkspace {
+		return false
+	}
+	c.Dir, _ = os.Getwd()
+	root, err := c.root()
+	if err != nil {
+		return false
+	}
+	_, err = ws.Open(root)
+	var old *ws.OldSchemaError
+	return errors.As(err, &old)
 }
 
 // ParseConfigBytes validates a workspace.yaml, for template checks.

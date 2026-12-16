@@ -61,7 +61,8 @@ if [ -n "${CLI_REGISTRY_SOURCE:-}" ]; then
     if [ -n "${CLI_REGISTRY_API:-}" ]; then printf '  api: %s\n' "$CLI_REGISTRY_API"; fi
   } >> "$artifact_dir/workspace.yaml"
 fi
-# v3 adds a pointer to each skill for every host that finds skills by folder.
+# v3 adds a pointer to each skill for every host that finds skills by folder,
+# and the record of what it shipped that upgrade reads.
 awk -v meta="$meta" 'NF && $1 !~ /^#/ {
   print $2
   if (meta == ".cc" && $2 ~ /^\.cc\/skills\/[^\/]+\/SKILL\.md$/) {
@@ -70,7 +71,8 @@ awk -v meta="$meta" 'NF && $1 !~ /^#/ {
     print ".agents/skills/" part[3] "/SKILL.md"
     print ".cursor/skills/" part[3] "/SKILL.md"
   }
-}' "$manifest" | LC_ALL=C sort > "$staging_dir/expected"
+}
+END { if (meta == ".cc") print ".cc/MANIFEST" }' "$manifest" | LC_ALL=C sort > "$staging_dir/expected"
 (cd "$artifact_dir" && find . -type f -print | sed 's|^./||' | LC_ALL=C sort) > "$staging_dir/actual"
 cmp "$staging_dir/expected" "$staging_dir/actual" || fail 'seed contains missing or unexpected files'
 (cd "$artifact_dir" && tar -cf - .) | gzip -n > "$output_dir/$artifact_name.tar.gz"

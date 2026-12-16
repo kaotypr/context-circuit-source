@@ -56,7 +56,11 @@ func TestMigrateFrom26(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "members.yaml")); err != nil {
 		t.Fatal("the preview must change nothing")
 	}
-	run("migrate", "--confirm")
+	// upgrade is the same path under the name people look for.
+	if out := run("upgrade"); !strings.Contains(out, "schema 3 to 4") {
+		t.Fatalf("%s", out)
+	}
+	run("upgrade", "--confirm")
 	if b := git(t, dir, "branch", "--show-current"); b != "cc-migrate-3.0.0" {
 		t.Fatalf("branch %s", b)
 	}

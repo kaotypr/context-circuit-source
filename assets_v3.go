@@ -1,10 +1,15 @@
 package assets
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -74,5 +79,36 @@ func V3Files(cli string) (map[string][]byte, error) {
 			}
 		}
 	}
+	files[V3Manifest] = v3Manifest(files)
 	return files, nil
+}
+
+// V3Manifest lists every shipped file with the SHA-256 it shipped with, so a
+// later upgrade can tell a file nobody touched, which it replaces, from one the
+// workspace edited, which it keeps.
+const V3Manifest = ".cc/MANIFEST"
+
+// v3Own are files a workspace starts from and then owns, and the version files,
+// which every upgrade moves. Neither is in the manifest.
+var v3Own = map[string]bool{
+	"workspace.yaml": true, "roles.yaml": true, ".gitignore": true, ".claude/settings.json": true,
+	".cc/VERSION": true, ".cc/CLI_VERSION": true, ".context-circuit/CLI_VERSION": true,
+}
+
+// V3Hash is a shipped file's hash. Line endings do not count, because a
+// checkout on Windows may convert them.
+func V3Hash(data []byte) string {
+	sum := sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+func v3Manifest(files map[string][]byte) []byte {
+	var b bytes.Buffer
+	b.WriteString("# Files this template shipped, as they were. Written by the CLI; upgrade reads it.\n")
+	for _, p := range slices.Sorted(maps.Keys(files)) {
+		if !v3Own[p] {
+			fmt.Fprintf(&b, "%s  %s\n", V3Hash(files[p]), p)
+		}
+	}
+	return b.Bytes()
 }
