@@ -540,12 +540,13 @@ func (r *Reader) cell(t *ws.Task, p *ws.Plan, env string) Cell {
 		c.Missing = append(c.Missing, "forge: "+forgeErr.Error())
 		c.Evidence += "; the pipeline could not be read, so running is unknown"
 	} else {
-		jobs, err := r.Forge.Jobs(proj, ref, target.Deploy)
+		jobs, older, err := r.Forge.Jobs(proj, ref, target.Deploy)
 		if err != nil {
+			c.Running = "unknown"
 			c.Missing = append(c.Missing, "forge: "+err.Error())
 			c.Evidence += "; the pipeline could not be read, so running is unknown"
 		} else {
-			readJobs(&c, dir, point, jobs)
+			readJobs(&c, dir, point, jobs, older)
 		}
 	}
 	r.confirmation(t, &c, env, dir)
@@ -555,10 +556,12 @@ func (r *Reader) cell(t *ws.Task, p *ws.Plan, env string) Cell {
 // readJobs tells from the deploy job's recent runs, newest first, whether point
 // is running. The newest run that finished decides: one that is still going,
 // was skipped or was cancelled replaced nothing, so an earlier success stands.
-func readJobs(c *Cell, dir, point string, jobs []forge.Job) {
+// When none decides and older runs were not read, running is unknown, unless
+// the oldest one read is from before point: the runs before it are too.
+func readJobs(c *Cell, dir, point string, jobs []forge.Job, older bool) {
 	c.Running = "no"
 	var newer *forge.Job // the newest run that did not finish
-	going := false
+	going, decided := false, false
 	for i, j := range jobs {
 		if gitx.Resolve(dir, j.SHA) == "" || !gitx.IsAncestor(dir, point, j.SHA) {
 			continue
@@ -579,6 +582,7 @@ func readJobs(c *Cell, dir, point string, jobs []forge.Job) {
 			going = going || j.Status == forge.Running
 			continue
 		}
+		decided = true
 		if c.State != Merged {
 			c.Job, c.JobURL = j.Name, j.URL
 		}
@@ -592,6 +596,16 @@ func readJobs(c *Cell, dir, point string, jobs []forge.Job) {
 	default:
 		c.Evidence += fmt.Sprintf("; its newer run on %s is %s", short(newer.SHA), newer.Status)
 	}
+	if decided || !older {
+		return
+	}
+	if n := len(jobs); n > 0 {
+		if sha := jobs[n-1].SHA; gitx.Resolve(dir, sha) != "" && !gitx.IsAncestor(dir, point, sha) {
+			return
+		}
+	}
+	c.Running = "unknown"
+	c.Evidence += "; no finished deploy of it is among the runs read and older ones exist, so running is unknown"
 }
 
 // confirmation upgrades a cell to confirmed when a person confirmed this

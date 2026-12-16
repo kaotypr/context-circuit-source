@@ -726,3 +726,37 @@ func TestFailedRevertReadIsUnknown(t *testing.T) {
 		t.Fatalf("%s", e)
 	}
 }
+
+// Runs of other workflows do not hide the deploy, and running is unknown only
+// when a deploy that was not read could be the one.
+func TestDeployIsFoundOnABusyBranch(t *testing.T) {
+	w := stagingWorld(t)
+	_, m := deliverToStaging(w, "maya/b", "services/api/limit.txt")
+	before := git(t, w.server, "rev-parse", m+"^1")
+	for range 120 {
+		w.forge.deploy("staging", "Dependency updates", m, "success")
+	}
+	if s := w.state("maya/b", "staging", ""); s.State != "running" || s.Running != "yes" {
+		t.Fatalf("behind other workflows: %+v", s)
+	}
+	w.ok("task", "confirm", "--task", "maya/b", "--env", "staging", "--text", "works, I saw the new limit")
+
+	// So many cancelled deploys that the one that worked is out of reach.
+	for range 120 {
+		w.forge.deploy("staging", "deploy-staging", m, "cancelled")
+	}
+	w.tick(2 * time.Minute)
+	if s := w.state("maya/b", "staging", ""); s.State != "confirmed" || s.Running != "unknown" {
+		t.Fatalf("out of reach: %+v", s)
+	}
+
+	// Every deploy read is from before the change, so it is not deployed.
+	w.forge.runs = nil
+	for range 120 {
+		w.forge.deploy("staging", "deploy-staging", before, "success")
+	}
+	w.tick(2 * time.Minute)
+	if s := w.state("maya/b", "staging", ""); s.State != "merged" || s.Running != "no" {
+		t.Fatalf("only older deploys: %+v", s)
+	}
+}

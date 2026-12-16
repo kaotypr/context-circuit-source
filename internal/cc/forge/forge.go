@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -318,77 +319,187 @@ func (c *Client) unresolvedThreads(p Project, source string) (map[int]int, error
 }
 
 // Jobs lists recent runs of the named deploy job on a branch, newest first.
-// A GitHub job matches a workflow's name or a job's name inside it.
-func (c *Client) Jobs(p Project, branch, name string) ([]Job, error) {
-	const recent = 15
+// A GitHub job matches a workflow's name or a job's name inside it. older says
+// that the job may also have runs before the ones listed, which were not read.
+func (c *Client) Jobs(p Project, branch, name string) (jobs []Job, older bool, err error) {
 	switch p.Kind {
 	case "github":
-		var runs struct {
-			Runs []struct {
-				ID         int64  `json:"id"`
-				Name       string `json:"name"`
-				HeadSHA    string `json:"head_sha"`
-				Status     string `json:"status"`
-				Conclusion string `json:"conclusion"`
-				HTMLURL    string `json:"html_url"`
-			} `json:"workflow_runs"`
-		}
-		q := url.Values{"branch": {branch}, "per_page": {fmt.Sprint(recent)}}
-		if err := c.get(p, []string{"api", "repos/" + p.Path + "/actions/runs?" + q.Encode()}, &runs); err != nil {
-			return nil, err
-		}
-		var res []Job
-		for _, r := range runs.Runs {
-			if r.Name == name {
-				res = append(res, Job{Name: name, Status: ghState(r.Status, r.Conclusion), SHA: r.HeadSHA, URL: r.HTMLURL})
-				continue
-			}
-			var jobs struct {
-				Jobs []struct {
-					Name       string `json:"name"`
-					Status     string `json:"status"`
-					Conclusion string `json:"conclusion"`
-					HTMLURL    string `json:"html_url"`
-				} `json:"jobs"`
-			}
-			if err := c.get(p, []string{"api", fmt.Sprintf("repos/%s/actions/runs/%d/jobs", p.Path, r.ID)}, &jobs); err != nil {
-				return nil, err
-			}
-			for _, j := range jobs.Jobs {
-				if j.Name == name {
-					res = append(res, Job{Name: name, Status: ghState(j.Status, j.Conclusion), SHA: r.HeadSHA, URL: j.HTMLURL})
-				}
-			}
-		}
-		return res, nil
+		return c.githubJobs(p, branch, name)
 	case "gitlab":
-		var pipes []struct {
-			ID  int    `json:"id"`
-			SHA string `json:"sha"`
+		return c.gitlabJobs(p, branch, name)
+	}
+	return nil, false, fmt.Errorf("unknown forge %q", p.Kind)
+}
+
+// recentRuns is how many runs are opened one by one to look for a job.
+const recentRuns = 15
+
+// probedRuns is how many of a workflow's newest runs tell whether it has a job.
+const probedRuns = 3
+
+type githubRun struct {
+	ID         int64  `json:"id"`
+	HeadSHA    string `json:"head_sha"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	HTMLURL    string `json:"html_url"`
+}
+
+// githubJobs reads each workflow's own runs, so that other workflows on a busy
+// branch cannot push the deploy job's runs out of view.
+func (c *Client) githubJobs(p Project, branch, name string) ([]Job, bool, error) {
+	var list struct {
+		Total     int `json:"total_count"`
+		Workflows []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		} `json:"workflows"`
+	}
+	if err := c.get(p, []string{"api", "repos/" + p.Path + "/actions/workflows?per_page=100"}, &list); err != nil {
+		return nil, false, err
+	}
+	var named, all []int64
+	for _, w := range list.Workflows {
+		all = append(all, w.ID)
+		if w.Name == name {
+			named = append(named, w.ID)
 		}
-		q := url.Values{"ref": {branch}, "per_page": {fmt.Sprint(recent)}}
-		if err := c.get(p, []string{"api", "projects/" + enc(p.Path) + "/pipelines?" + q.Encode()}, &pipes); err != nil {
-			return nil, err
+	}
+	type found struct {
+		run int64
+		job Job
+	}
+	var res []found
+	older := false
+	oldest := int64(0) // the runs before this one were not all read
+	unread := list.Total > len(list.Workflows)
+	if len(named) > 0 {
+		for _, id := range named {
+			runs, total, err := c.workflowRuns(p, id, branch, 100)
+			if err != nil {
+				return nil, false, err
+			}
+			for _, r := range runs {
+				res = append(res, found{r.ID, Job{Name: name, Status: ghState(r.Status, r.Conclusion), SHA: r.HeadSHA, URL: r.HTMLURL}})
+			}
+			if total > len(runs) && len(runs) > 0 {
+				older, oldest = true, max(oldest, runs[len(runs)-1].ID)
+			}
 		}
-		var res []Job
-		for _, pl := range pipes {
-			var jobs []struct {
-				Name   string `json:"name"`
-				Status string `json:"status"`
-				WebURL string `json:"web_url"`
+	} else {
+		for _, id := range all {
+			runs, total, err := c.workflowRuns(p, id, branch, recentRuns)
+			if err != nil {
+				return nil, false, err
 			}
-			if err := c.get(p, []string{"api", fmt.Sprintf("projects/%s/pipelines/%d/jobs?per_page=100&include_retried=false", enc(p.Path), pl.ID)}, &jobs); err != nil {
-				return nil, err
-			}
-			for _, j := range jobs {
-				if j.Name == name {
-					res = append(res, Job{Name: name, Status: glState(j.Status), SHA: pl.SHA, URL: j.WebURL})
+			has := false
+			// A workflow without the job in its newest runs is not the one.
+			first := min(probedRuns, len(runs))
+			for _, part := range [][]githubRun{runs[:first], runs[first:]} {
+				jobs, err := c.runJobs(p, part)
+				if err != nil {
+					return nil, false, err
+				}
+				for i, r := range part {
+					for _, j := range jobs[i] {
+						if j.Name == name {
+							has = true
+							res = append(res, found{r.ID, Job{Name: name, Status: ghState(j.Status, j.Conclusion), SHA: r.HeadSHA, URL: j.HTMLURL}})
+						}
+					}
+				}
+				if !has {
+					break
 				}
 			}
+			switch {
+			case has && total > len(runs):
+				older, oldest = true, max(oldest, runs[len(runs)-1].ID)
+			case !has && total > probedRuns:
+				unread = true
+			}
 		}
-		return res, nil
 	}
-	return nil, fmt.Errorf("unknown forge %q", p.Kind)
+	sort.SliceStable(res, func(i, j int) bool { return res[i].run > res[j].run })
+	var jobs []Job
+	for _, f := range res {
+		if f.run >= oldest {
+			jobs = append(jobs, f.job)
+		}
+	}
+	return jobs, older || (len(jobs) == 0 && unread), nil
+}
+
+// workflowRuns lists a workflow's newest runs on a branch and how many it has.
+func (c *Client) workflowRuns(p Project, id int64, branch string, n int) ([]githubRun, int, error) {
+	var runs struct {
+		Total int         `json:"total_count"`
+		Runs  []githubRun `json:"workflow_runs"`
+	}
+	q := url.Values{"branch": {branch}, "per_page": {fmt.Sprint(n)}}
+	err := c.get(p, []string{"api", fmt.Sprintf("repos/%s/actions/workflows/%d/runs?%s", p.Path, id, q.Encode())}, &runs)
+	return runs.Runs, runs.Total, err
+}
+
+type githubJob struct {
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+	HTMLURL    string `json:"html_url"`
+}
+
+// runJobs reads the jobs of each run, several at a time: each is its own call.
+func (c *Client) runJobs(p Project, runs []githubRun) ([][]githubJob, error) {
+	res, errs := make([][]githubJob, len(runs)), make([]error, len(runs))
+	slots := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for i, r := range runs {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			var jobs struct {
+				Jobs []githubJob `json:"jobs"`
+			}
+			errs[i] = c.get(p, []string{"api", fmt.Sprintf("repos/%s/actions/runs/%d/jobs?per_page=100", p.Path, r.ID)}, &jobs)
+			res[i] = jobs.Jobs
+		})
+	}
+	wg.Wait()
+	return res, errors.Join(errs...)
+}
+
+// gitlabJobs opens the branch's newest pipelines, and goes further back while
+// none of them has the job.
+func (c *Client) gitlabJobs(p Project, branch, name string) ([]Job, bool, error) {
+	const furthest = 3 * recentRuns
+	var pipes []struct {
+		ID  int    `json:"id"`
+		SHA string `json:"sha"`
+	}
+	q := url.Values{"ref": {branch}, "per_page": {fmt.Sprint(furthest)}}
+	if err := c.get(p, []string{"api", "projects/" + enc(p.Path) + "/pipelines?" + q.Encode()}, &pipes); err != nil {
+		return nil, false, err
+	}
+	var res []Job
+	for i, pl := range pipes {
+		if i >= recentRuns && len(res) > 0 {
+			return res, true, nil
+		}
+		var jobs []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+			WebURL string `json:"web_url"`
+		}
+		if err := c.get(p, []string{"api", fmt.Sprintf("projects/%s/pipelines/%d/jobs?per_page=100&include_retried=false", enc(p.Path), pl.ID)}, &jobs); err != nil {
+			return nil, false, err
+		}
+		for _, j := range jobs {
+			if j.Name == name {
+				res = append(res, Job{Name: name, Status: glState(j.Status), SHA: pl.SHA, URL: j.WebURL})
+			}
+		}
+	}
+	return res, len(pipes) == furthest, nil
 }
 
 // Login returns the signed-in user's login.

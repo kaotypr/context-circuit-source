@@ -9,7 +9,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -20,7 +23,7 @@ type fakeForge struct {
 	noLogin  bool
 	requests []map[string]any     // GitHub pull objects
 	runs     map[string][]fakeRun // branch -> runs newest first
-	calls    int
+	calls    atomic.Int64
 	threads  map[int][]bool // pull number -> whether each review thread is resolved
 	noGraph  bool
 }
@@ -33,7 +36,7 @@ type fakeRun struct {
 }
 
 func (f *fakeForge) exec(bin string, args ...string) ([]byte, error) {
-	f.calls++
+	f.calls.Add(1)
 	if bin != "gh" {
 		return nil, fmt.Errorf("unexpected %s", bin)
 	}
@@ -74,23 +77,58 @@ func (f *fakeForge) exec(bin string, args ...string) ([]byte, error) {
 			out = []map[string]any{}
 		}
 		return json.Marshal(out)
-	case strings.HasSuffix(p, "/actions/runs"):
+	case strings.HasSuffix(p, "/actions/workflows"):
 		var out []map[string]any
+		for i, name := range f.workflows() {
+			out = append(out, map[string]any{"id": i + 1, "name": name})
+		}
+		return json.Marshal(map[string]any{"total_count": len(out), "workflows": out})
+	case strings.HasSuffix(p, "/runs"):
+		only := ""
+		if _, id, ok := strings.Cut(strings.TrimSuffix(p, "/runs"), "/actions/workflows/"); ok {
+			n, _ := strconv.Atoi(id)
+			only = f.workflows()[n-1]
+		}
+		limit, err := strconv.Atoi(q.Get("per_page"))
+		if err != nil {
+			limit = 30
+		}
+		total, out := 0, []map[string]any{}
 		for _, r := range f.runs[q.Get("branch")] {
+			if only != "" && r.Name != only {
+				continue
+			}
+			total++
+			if len(out) == limit {
+				continue
+			}
 			status, concl := "completed", r.Conclusion
 			if concl == "" {
 				status = "in_progress"
 			}
 			out = append(out, map[string]any{"id": r.ID, "name": r.Name, "head_sha": r.SHA, "status": status, "conclusion": concl})
 		}
-		if out == nil {
-			out = []map[string]any{}
-		}
-		return json.Marshal(map[string]any{"workflow_runs": out})
+		return json.Marshal(map[string]any{"total_count": total, "workflow_runs": out})
 	case strings.Contains(p, "/actions/runs/") && strings.HasSuffix(p, "/jobs"):
 		return json.Marshal(map[string]any{"jobs": []any{}})
 	}
 	return nil, fmt.Errorf("fake forge: no answer for %s", args[1])
+}
+
+// workflows names every workflow that has run, in a stable order.
+func (f *fakeForge) workflows() []string {
+	seen := map[string]bool{}
+	var names []string
+	for _, runs := range f.runs {
+		for _, r := range runs {
+			if !seen[r.Name] {
+				seen[r.Name] = true
+				names = append(names, r.Name)
+			}
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 func (f *fakeForge) addPull(number int, src, target, head, mergeSHA string, merged, open bool) {
