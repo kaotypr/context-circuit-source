@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -389,10 +390,28 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 				aliases = append(aliases, p.ID)
 			}
 		}
+		// A plan folder's supporting files move beside the plan files, and the
+		// links to them follow.
+		leadBody := lead.body
+		for _, p := range plans {
+			files := supportingFiles(root, p.path)
+			if len(files) == 0 {
+				continue
+			}
+			folder := path.Base(p.path)
+			for _, f := range files {
+				m.moves = append(m.moves, [2]string{p.path + "/" + f, dir + "/plans/" + folder + "/" + f})
+			}
+			m.say("%s/: supporting files move to %s/plans/%s/: %s", p.path, dir, folder, strings.Join(files, ", "))
+			if p == lead {
+				leadBody = relink(p.body, files, "plans/"+folder)
+			}
+			p.body = relink(p.body, files, folder)
+		}
 		in := ws.Intent{Task: n.String(), Title: lead.title, Author: owner, Created: lead.CreatedAt, Aliases: aliases, CarriedOver: carried}
-		body := lead.body
+		body := leadBody
 		if carried {
-			body = "# " + lead.title + "\n\n## Goal\n\nCarried over from plan " + lead.ID + ": its stated outcome.\n\n" + lead.body
+			body = "# " + lead.title + "\n\n## Goal\n\nCarried over from plan " + lead.ID + ": its stated outcome.\n\n" + leadBody
 		}
 		if lead.ApprovedAt != "" || carried {
 			in.Approval = &ws.Approval{By: owner, Text: "approved in Context Circuit 2.6", At: lead.ApprovedAt, Proceed: "plan", BodyHash: ws.BodyHash(body)}
@@ -627,6 +646,33 @@ func commitAt(root, repo, branch, date string) string {
 func branchExists(root string, cfg *ws.Config, repo, branch string) bool {
 	dir := filepath.Join(root, "repositories", repo)
 	return gitx.IsRepo(dir) && gitx.BranchRef(dir, branch) != ""
+}
+
+// supportingFiles lists the files in a 2.6 plan folder other than plan.md, or
+// nothing when the plan is a single file.
+func supportingFiles(root, folder string) []string {
+	base := filepath.Join(root, filepath.FromSlash(folder))
+	var res []string
+	_ = filepath.WalkDir(base, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		f, _ := filepath.Rel(base, p)
+		if f = filepath.ToSlash(f); f != "plan.md" && f != "." {
+			res = append(res, f)
+		}
+		return nil
+	})
+	return res
+}
+
+// relink points a plan's Markdown links to its supporting files at folder.
+func relink(body string, files []string, folder string) string {
+	for _, f := range files {
+		link := regexp.MustCompile(`(\]\(<?)(?:\./)?(` + regexp.QuoteMeta(f) + `[)#>\s])`)
+		body = link.ReplaceAllString(body, "${1}"+strings.ReplaceAll(folder, "$", "$$")+"/${2}")
+	}
+	return body
 }
 
 // slugWithID adds a record's ID to its slug, within a slug's length limit.

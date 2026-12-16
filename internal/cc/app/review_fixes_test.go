@@ -151,3 +151,44 @@ func TestMigrateKeepsIntentsWithOneSlugApart(t *testing.T) {
 	}
 	w.ok("task", "show", "--task", "maya/fix-login-i105")
 }
+
+// Files beside a 2.6 plan.md move with their plan, and links to them hold.
+func TestMigrateCarriesSupportingFiles(t *testing.T) {
+	head := func(id, more string) string {
+		return "---\nid: " + id + "\ncreated_by: maya\ncreated_at: 2026-11-01T00:00:00Z\nrepositories: [shop]\n" + more + "---\n"
+	}
+	w := world26(t, map[string]string{
+		"intent/i100-x.md":           "---\nid: i100\ncreated_by: maya\ncreated_at: 2026-11-01T00:00:00Z\n---\n# X\n",
+		"plans/p1000-x/plan.md":      head("p1000", "intent: i100\n") + "# X\n\n## Details\n\n[schema](schema.md), [flow](./img/flow.txt)\n",
+		"plans/p1000-x/schema.md":    "SCHEMA\n",
+		"plans/p1000-x/img/flow.txt": "FLOW\n",
+		"plans/p1001-alone/plan.md":  head("p1001", "") + "# Alone\n\n[notes](notes.md)\n",
+		"plans/p1001-alone/notes.md": "NOTES\n",
+	})
+	if out := w.ok("migrate"); !strings.Contains(out, "tasks/maya/x/plans/p1000-x/: img/flow.txt, schema.md") {
+		t.Fatalf("the preview lists the files:\n%s", out)
+	}
+	w.ok("migrate", "--confirm")
+	for p, want := range map[string]string{
+		"tasks/maya/x/plans/p1000-x/schema.md":        "SCHEMA\n",
+		"tasks/maya/x/plans/p1000-x/img/flow.txt":     "FLOW\n",
+		"tasks/maya/alone/plans/p1001-alone/notes.md": "NOTES\n",
+	} {
+		if got := readFile(t, filepath.Join(w.ws, p)); got != want {
+			t.Errorf("%s: %q", p, got)
+		}
+	}
+	for p, link := range map[string]string{
+		"tasks/maya/x/plans/01-shop--x.md":         "[schema](p1000-x/schema.md), [flow](p1000-x/img/flow.txt)",
+		"tasks/maya/alone/plans/01-shop--alone.md": "[notes](p1001-alone/notes.md)",
+		"tasks/maya/alone/intent.md":               "[notes](plans/p1001-alone/notes.md)",
+	} {
+		if got := readFile(t, filepath.Join(w.ws, p)); !strings.Contains(got, link) {
+			t.Errorf("%s lacks %s:\n%s", p, link, got)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(w.ws, "plans")); err == nil {
+		t.Error("plans/ should be gone")
+	}
+	w.ok("task", "show", "--task", "maya/x")
+}
