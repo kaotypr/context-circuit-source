@@ -130,11 +130,17 @@ func Save(root, member, message string, paths []string) SaveResult {
 		branch = "main"
 	}
 	for attempt := 0; attempt < 3; attempt++ {
+		first := false
 		if _, err := gitx.Run(root, "fetch", "--quiet", "origin", branch); err != nil {
-			return SaveResult{Committed: true, Err: err}
+			// A branch origin does not have yet is a first push. Anything else,
+			// such as no network, stops here.
+			if there, lsErr := gitx.Run(root, "ls-remote", "--heads", "origin", "refs/heads/"+branch); lsErr != nil || there != "" {
+				return SaveResult{Committed: true, Err: err}
+			}
+			first = true
 		}
 		upstream := "refs/remotes/origin/" + branch
-		if gitx.Resolve(root, upstream) != "" && !gitx.IsAncestor(root, upstream, "HEAD") {
+		if !first && gitx.Resolve(root, upstream) != "" && !gitx.IsAncestor(root, upstream, "HEAD") {
 			// Uncommitted edits stay in the checkout: they are set aside for the
 			// replay and put back. Where main changed the same file, putting them
 			// back could conflict, so nothing moves and the commit waits here.

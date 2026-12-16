@@ -382,3 +382,58 @@ func TestGitLabRevertIsFoundWithoutTheForge(t *testing.T) {
 		t.Fatalf("%+v", st)
 	}
 }
+
+// liveTask takes a task to a merge in a production without a deploy job.
+func liveTask(w *world, task string) {
+	w.t.Helper()
+	wt := w.readyTask(task, "shop", task+"/**")
+	w.commit(wt, task, task+"/a.txt", "a\n")
+	w.ok("task", "deliver", "--task", task, "--env", "production")
+	w.merge("cc/"+task+"--p1", "main", "merge")
+	w.fetchRepo()
+	w.tick(2 * time.Minute)
+}
+
+// production_knowledge: request puts each fold on its own pushed branch.
+func TestFoldForReviewPushesItsBranch(t *testing.T) {
+	w, hub := sharedWorld(t)
+	w.write("workspace.yaml", readFile(t, filepath.Join(w.ws, "workspace.yaml"))+"\nproduction_knowledge: request\n")
+	w.write("knowledge/production/refunds.md", "---\ntitle: Refunds\n---\nThe refund limit is 2M.\n")
+	commitAndPush(t, w)
+	liveTask(w, "maya/f")
+	w.write("knowledge/production/refunds.md", "---\ntitle: Refunds\n---\nThe refund limit is 5M.\n")
+	out := w.ok("task", "fold", "--task", "maya/f", "--note", "knowledge/production/refunds.md")
+	if !strings.Contains(out, "Pushed branch cc-fold/maya/f") {
+		t.Fatalf("%s", out)
+	}
+	if got := git(t, hub, "show", "cc-fold/maya/f:knowledge/production/refunds.md"); !strings.Contains(got, "5M") {
+		t.Fatalf("the branch holds %s", got)
+	}
+	if got := git(t, hub, "show", "main:knowledge/production/refunds.md"); !strings.Contains(got, "2M") {
+		t.Fatalf("main waits for the review: %s", got)
+	}
+	if b := git(t, w.ws, "branch", "--show-current"); b != "main" {
+		t.Fatalf("left on %s", b)
+	}
+	// An origin that cannot be reached is still an error, not a first push.
+	liveTask(w, "maya/g")
+	git(t, w.ws, "remote", "set-url", "origin", filepath.Join(w.dir, "gone.git"))
+	if out := w.ok("task", "fold", "--task", "maya/g"); !strings.Contains(out, "not pushed") {
+		t.Fatalf("%s", out)
+	}
+}
+
+// Without the yes to sharing, a fold for review pushes nothing.
+func TestFoldForReviewRespectsSharing(t *testing.T) {
+	w, hub := sharedWorld(t)
+	w.write("workspace.yaml", readFile(t, filepath.Join(w.ws, "workspace.yaml"))+"\nproduction_knowledge: request\n")
+	commitAndPush(t, w)
+	w.ok("member", "share", "--no")
+	liveTask(w, "maya/f")
+	if out := w.ok("task", "fold", "--task", "maya/f"); !strings.Contains(out, "Saved here only") {
+		t.Fatalf("%s", out)
+	}
+	if b := git(t, hub, "branch", "--list", "cc-fold/*"); b != "" {
+		t.Fatalf("pushed %s", b)
+	}
+}

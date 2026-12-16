@@ -929,9 +929,7 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 	r.Say("Folded %s into the production notes in one commit; every difference copy is gone.", t.Name)
 	if c.w.Config.ProductionKnowledge == "request" {
 		r.Say("This workspace reviews folds: the fold goes on branch cc-fold/%s for a workspace request instead of main.", t.Name)
-		if res := saveOnBranch(c, "cc-fold/"+t.Name.String(), "knowledge: fold "+t.Name.String(), paths); res != nil {
-			r.Say("%v", res)
-		}
+		saveOnBranch(c, r, "cc-fold/"+t.Name.String(), "knowledge: fold "+t.Name.String(), paths)
 	} else {
 		save(c, r, "The fold", "knowledge: fold "+t.Name.String(), paths)
 	}
@@ -969,20 +967,49 @@ func stampNote(c *ctx, path string, t *ws.Task) error {
 	return ws.WriteFile(path, data)
 }
 
-func saveOnBranch(c *ctx, branch, msg string, paths []string) error {
+// saveOnBranch commits the paths on their own branch and pushes it, under the
+// same rules as save: a local task's records and an unshared member's work
+// stay on this machine.
+func saveOnBranch(c *ctx, r *Result, branch, msg string, paths []string) {
 	root := c.w.Root
 	if !gitx.IsRepo(root) {
-		return nil
+		return
+	}
+	paths, kept := c.splitLocal(paths)
+	for _, n := range kept {
+		r.Say("Kept on this machine only: %s is a local task, so its records are not committed or shared.", n)
+	}
+	if len(paths) == 0 {
+		return
+	}
+	m, err := c.w.Active()
+	if err != nil {
+		r.Say("Not shared: %v.", err)
+		return
+	}
+	if m.Save == nil || !*m.Save {
+		r.Say("Saved here only, and not on that branch yet: sharing was not turned on at join.")
+		return
 	}
 	cur := gitx.CurrentBranch(root)
 	if _, err := gitx.Run(root, "switch", "--quiet", "-c", branch); err != nil {
-		return err
+		r.Say("Saved here, but not shared: %v.", err)
+		return
 	}
-	res := Save(root, c.w.Local.Member, msg, paths)
+	res := Save(root, m.ID, msg, paths)
 	if cur != "" {
-		_, _ = gitx.Run(root, "switch", "--quiet", cur)
+		if _, err := gitx.Run(root, "switch", "--quiet", cur); err != nil {
+			r.Say("The workspace is still on branch %s: %v.", branch, err)
+		}
 	}
-	return res.Err
+	switch {
+	case res.Err != nil:
+		r.Say("Committed on branch %s, but not pushed: %v.", branch, res.Err)
+	case res.Pushed:
+		r.Say("Pushed branch %s; open a workspace request from it.", branch)
+	case res.Committed:
+		r.Say("Committed on branch %s. The workspace has no origin, so nothing was pushed.", branch)
+	}
 }
 
 func taskCancel(c *ctx, args []string) (*Result, error) {
