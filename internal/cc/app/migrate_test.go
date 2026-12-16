@@ -19,20 +19,22 @@ func TestMigrateFrom26(t *testing.T) {
 		t.Setenv(k, v)
 	}
 	files := map[string]string{
-		"workspace.yaml":                 "version: 3\nname: shop\npurpose: Sell\nrepositories:\n  shop:\n    url: https://github.com/acme/shop.git\n    default_branch: main\nrelationships: []\n",
-		"members.yaml":                   "members:\n  maya:\n    name: Maya\n    band: 1\n    roles: [maintainer]\n  rina:\n    name: Rina\n    band: 2\n    tone: non-technical\n",
-		"member.local.yaml":              "member: rina\n",
-		"repositories.local.yaml":        "bindings:\n  shop:\n    path: ../shop\n",
-		".context-circuit/CLI_VERSION":   "2.6.0\n",
-		".context-circuit/ids/maya.yaml": "x: 1\n",
-		"context/INDEX.md":               "# Index\n\n- [Refunds](domains/refunds.md) {shop} — how big a refund can be · refund, limit · reviewed 2026-02-04\n",
-		"context/domains/refunds.md":     "# Refunds\n\nLimit is 2M.\n",
-		"context/glossary.md":            "# Glossary\n",
-		"intent/i100-refund-limit.md":    "---\nid: i100\ncreated_by: rina\ncreated_at: 2026-11-01T00:00:00Z\napproved_at: 2026-11-02T00:00:00Z\n---\n# Refund limit\n\nGoal.\n",
-		"plans/p1000-api/plan.md":        "---\nid: p1000\ncreated_by: rina\ncreated_at: 2026-11-02T00:00:00Z\nintent: i100\nrepositories: [shop]\n---\n# API\n",
-		"plans/p1001-web.md":             "---\nid: p1001\ncreated_by: rina\ncreated_at: 2026-11-02T00:00:00Z\nintent: i100\nrepositories: [shop]\ndepends_on: [p1000]\n---\n# Web\n",
-		"plans/p1002-alone.md":           "---\nid: p1002\ncreated_by: maya\ncreated_at: 2026-11-03T00:00:00Z\nrepositories: [shop]\n---\n# Standalone fix\n",
-		"intent/_archive/i101-old.md":    "---\nid: i101\ncreated_by: maya\ncreated_at: 2026-10-01T00:00:00Z\ncompleted_at: 2026-10-05T00:00:00Z\n---\n# Old\n",
+		"workspace.yaml":                           "version: 3\nname: shop\npurpose: Sell\nrepositories:\n  shop:\n    url: https://github.com/acme/shop.git\n    default_branch: main\nrelationships: []\n",
+		"members.yaml":                             "members:\n  maya:\n    name: Maya\n    band: 1\n    roles: [maintainer]\n  rina:\n    name: Rina\n    band: 2\n    tone: non-technical\n",
+		"member.local.yaml":                        "member: rina\n",
+		"repositories.local.yaml":                  "bindings:\n  shop:\n    path: ../shop\nknowledge:\n  rules:\n    path: ../rules\n",
+		".context-circuit/CLI_VERSION":             "2.6.0\n",
+		".context-circuit/role-tiering.yaml":       "hosts:\n  codex:\n    worker: {model: inherit, effort: inherit}\n    reviewer: {model: gpt-x, effort: high}\n",
+		".context-circuit/role-tiering.local.yaml": "hosts:\n  codex:\n    worker: {model: inherit, effort: low}\n",
+		".context-circuit/ids/maya.yaml":           "x: 1\n",
+		"context/INDEX.md":                         "# Index\n\n- [Refunds](domains/refunds.md) {shop} — how big a refund can be · refund, limit · reviewed 2026-02-04\n",
+		"context/domains/refunds.md":               "# Refunds\n\nLimit is 2M.\n",
+		"context/glossary.md":                      "# Glossary\n",
+		"intent/i100-refund-limit.md":              "---\nid: i100\ncreated_by: rina\ncreated_at: 2026-11-01T00:00:00Z\napproved_at: 2026-11-02T00:00:00Z\n---\n# Refund limit\n\nGoal.\n",
+		"plans/p1000-api/plan.md":                  "---\nid: p1000\ncreated_by: rina\ncreated_at: 2026-11-02T00:00:00Z\nintent: i100\nrepositories: [shop]\n---\n# API\n",
+		"plans/p1001-web.md":                       "---\nid: p1001\ncreated_by: rina\ncreated_at: 2026-11-02T00:00:00Z\nintent: i100\nrepositories: [shop]\ndepends_on: [p1000]\n---\n# Web\n",
+		"plans/p1002-alone.md":                     "---\nid: p1002\ncreated_by: maya\ncreated_at: 2026-11-03T00:00:00Z\nrepositories: [shop]\n---\n# Standalone fix\n",
+		"intent/_archive/i101-old.md":              "---\nid: i101\ncreated_by: maya\ncreated_at: 2026-10-01T00:00:00Z\ncompleted_at: 2026-10-05T00:00:00Z\n---\n# Old\n",
 	}
 	for p, body := range files {
 		os.MkdirAll(filepath.Dir(filepath.Join(dir, p)), 0o755)
@@ -58,6 +60,13 @@ func TestMigrateFrom26(t *testing.T) {
 	if b := git(t, dir, "branch", "--show-current"); b != "cc-migrate-3.0.0" {
 		t.Fatalf("branch %s", b)
 	}
+	roles, _ := os.ReadFile(filepath.Join(dir, "roles.yaml"))
+	has(t, string(roles), "reviewer:", "gpt-x")
+	hasNot(t, string(roles), "worker")
+	local, _ := os.ReadFile(filepath.Join(dir, ".local", "local.yaml"))
+	has(t, string(local), "effort: low", "../rules")
+	ignored, _ := os.ReadFile(filepath.Join(dir, ".gitignore"))
+	has(t, string(ignored), "/.claude/agents/cc-*.md", ".local/")
 	if n := git(t, dir, "rev-list", "--count", "main..HEAD"); n != "1" {
 		t.Fatalf("one commit, got %s", n)
 	}

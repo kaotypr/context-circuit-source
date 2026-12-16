@@ -367,6 +367,7 @@ func check(c *ctx, args []string) (*Result, error) {
 	}
 	findings = append(findings, productionNoteFindings(c)...)
 	findings = append(findings, vaultFindings(c)...)
+	findings = append(findings, extensionFindings(c)...)
 	if c.w.Local.Member == "" {
 		findings = append([]Finding{{Kind: "warn", Subject: "this machine", Text: noMemberLine}}, findings...)
 	}

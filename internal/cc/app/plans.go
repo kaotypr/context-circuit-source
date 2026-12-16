@@ -125,6 +125,7 @@ func taskPlan(c *ctx, args []string) (*Result, error) {
 	ov := overlaps(c, t)
 	r.Data = map[string]any{"plans": t.Plans, "waves": w, "overlaps": ov}
 	saveTask(c, r, t, "task: plan "+t.Name.String())
+	c.agentPoints(r, t, nil, "after plan")
 	if len(ov) > 0 {
 		for _, o := range ov {
 			r.Say("Overlap: %s (%s) also changes %s.", o.Task, o.Who, strings.Join(o.Shared, ", "))
@@ -471,6 +472,9 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 		r.Say("Push each branch after committing, so the work survives a fresh session.")
 	}
 	saveTask(c, r, t, "task: start "+t.Name.String())
+	for _, p := range prepared {
+		c.agentPoints(r, t, t.Plan(p.Plan), "before work", "after work", "before review", "after review")
+	}
 	return r, nil
 }
 

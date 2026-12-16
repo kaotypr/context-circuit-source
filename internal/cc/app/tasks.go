@@ -132,6 +132,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 		r.Say("It is kept on this machine: its records are not committed or shared until task share. Code branches are still pushed when work is saved online.")
 	}
 	saveTask(c, r, t, "task: new "+n.String())
+	c.agentPoints(r, t, nil, "before intent", "after intent")
 	return r, nil
 }
 
@@ -338,6 +339,7 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 	} else {
 		saveTask(c, r, t, "task: approve "+t.Name.String())
 	}
+	c.agentPoints(r, t, nil, "before plan")
 	return r, nil
 }
 

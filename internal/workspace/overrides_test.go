@@ -20,7 +20,7 @@ func TestOverrideManifestValidation(t *testing.T) {
 		ManifestOverride{Default: OverrideRiskReview, Instructions: "risk.md"},
 		ManifestOverride{Default: OverrideDelegation, Stage: "implement", Role: "fixer"},
 	)
-	if err := validateManifest(valid); err != nil {
+	if err := (&Store{}).validateManifest(valid); err != nil {
 		t.Fatal(err)
 	}
 	for name, tc := range map[string]struct {
@@ -44,7 +44,7 @@ func TestOverrideManifestValidation(t *testing.T) {
 		"delegation unknown": {with(ManifestOverride{Default: OverrideDelegation, Stage: "plan", Role: "boss"}), "neither a shipped role"},
 		"delegation extra":   {with(ManifestOverride{Default: OverrideDelegation, Stage: "plan", Role: "planner", Rounds: 2}), "takes no rounds"},
 	} {
-		err := validateManifest(tc.manifest)
+		err := (&Store{}).validateManifest(tc.manifest)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: want %q, got %v", name, tc.want, err)
 		}

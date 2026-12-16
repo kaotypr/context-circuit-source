@@ -38,10 +38,10 @@ type ManifestSkill struct {
 	Stage string `yaml:"stage,omitempty" json:"stage,omitempty"`
 }
 
-// skillInventoryPath records the skill folders setup copied under
+// skillInventoryName records the skill folders setup copied under
 // .agents/skills/, shared by every host, the way agents-<host>.yaml records a
 // host's definitions.
-const skillInventoryPath = ".context-circuit/local/agents-skills.yaml"
+const skillInventoryName = "agents-skills.yaml"
 
 // skillFileLimit bounds how many files one skill folder may hold.
 const skillFileLimit = 500
@@ -349,7 +349,7 @@ func extensionSkillPath(path string) bool {
 func (s *Store) setupSkills() (AgentSetup, error) {
 	var result AgentSetup
 	old := agentInventory{Files: map[string]string{}}
-	if err := s.YAML(skillInventoryPath, &old); err != nil && !os.IsNotExist(err) {
+	if err := s.readInventory(s.localPath(skillInventoryName), &old); err != nil {
 		return result, err
 	}
 	files, modes, paths, err := s.skillCopies()
@@ -364,7 +364,7 @@ func (s *Store) setupSkills() (AgentSetup, error) {
 		return result, err
 	}
 	result.Kept = kept
-	written, removed, err := s.applySync(skillInventoryPath, files, modes, paths, remove)
+	written, removed, err := s.applySync(s.localPath(skillInventoryName), files, modes, paths, remove)
 	result.Written, result.Removed = written, removed
 	return result, err
 }
@@ -373,7 +373,7 @@ func (s *Store) setupSkills() (AgentSetup, error) {
 // setup would write now.
 func (s *Store) skillsBehind() bool {
 	old := agentInventory{Files: map[string]string{}}
-	if err := s.YAML(skillInventoryPath, &old); err != nil && !os.IsNotExist(err) {
+	if err := s.readInventory(s.localPath(skillInventoryName), &old); err != nil {
 		return false
 	}
 	files, _, _, err := s.skillCopies()

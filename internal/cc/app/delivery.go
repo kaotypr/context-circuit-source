@@ -537,6 +537,7 @@ func taskDeliver(c *ctx, args []string) (*Result, error) {
 	}
 	r.Say("Say \"in review\" while a request is open, \"delivered\" only when it is running, and \"checked\" only when confirmed.")
 	saveTask(c, r, t, "task: deliver "+t.Name.String()+" to "+env.Name)
+	c.agentPoints(r, t, nil, "before deliver", "after deliver")
 	return r, nil
 }
 
@@ -811,6 +812,10 @@ func taskLand(c *ctx, args []string) (*Result, error) {
 		body = "Changes not declared: this task has no knowledge.md.\n"
 	}
 	header := fmt.Sprintf("---\ntask: %s\ntitle: %q\nauthor: %s\nenv: %s\nlanded: %s\n---\n", t.Name, t.Intent.Title, t.Intent.Author, *envName, c.w.Stamp())
+	if err := c.fire("land", "before", t, *envName); err != nil {
+		return nil, err
+	}
+	c.fireAfter("land", t, *envName)
 	unlock, err := c.w.Lock()
 	if err != nil {
 		return nil, err
@@ -925,6 +930,15 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 	if why, settle := foldWaiting(c, t); why != "" {
 		return nil, fmt.Errorf("%s; %s", why, settle)
 	}
+	for _, n := range notes {
+		if _, err := productionNote(c, n); err != nil {
+			return nil, err
+		}
+	}
+	if err := c.fire("land", "before", t, ws.Production); err != nil {
+		return nil, err
+	}
+	c.fireAfter("land", t, ws.Production)
 	unlock, err := c.w.Lock()
 	if err != nil {
 		return nil, err
@@ -1268,6 +1282,10 @@ func endTask(c *ctx, args []string, kind string) (*Result, error) {
 		}
 		return nil, errors.New("the knowledge fold is due first")
 	}
+	if err := c.fire("close", "before", t, ""); err != nil {
+		return nil, err
+	}
+	c.fireAfter("close", t, "")
 	unlock, err := c.w.Lock()
 	if err != nil {
 		return nil, err
@@ -1309,6 +1327,10 @@ func taskArchive(c *ctx, args []string) (*Result, error) {
 	if t.Archived {
 		return &Result{Lines: []string{"Already archived."}}, nil
 	}
+	if err := c.fire("archive", "before", t, ""); err != nil {
+		return nil, err
+	}
+	c.fireAfter("archive", t, "")
 	unlock, err := c.w.Lock()
 	if err != nil {
 		return nil, err
@@ -1322,6 +1344,7 @@ func taskArchive(c *ctx, args []string) (*Result, error) {
 	if err := os.Rename(t.Dir, dest); err != nil {
 		return nil, err
 	}
+	t.Dir, t.Archived = dest, true
 	r := &Result{}
 	r.Say("Archived to %s.", rel(c, dest))
 	save(c, r, "The archive move", "task: archive "+t.Name.String(), []string{old, rel(c, dest)})

@@ -124,10 +124,19 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
+// gitignore is the template's, for a folder that did not start from it.
+func gitignore() string {
+	files, err := assets.V3Files("")
+	if err != nil {
+		return ".local/\nrepositories/\n.worktrees/\n"
+	}
+	return string(files[".gitignore"])
+}
+
 // seedFiles are the files every new workspace gets beside the template's.
 func seedFiles() map[string]string {
 	return map[string]string{
-		".gitignore":                       ".local/\nrepositories/\n.worktrees/\n",
+		".gitignore":                       gitignore(),
 		"knowledge/production/glossary.md": "# Glossary\n\n| Term | Meaning |\n| --- | --- |\n",
 		"tasks/README.md":                  "# Tasks\n\nOne folder per task: tasks/<member>/<slug>/. The CLI writes the front matter; the agent writes the rest.\n",
 		"sources/README.md":                "# Sources\n\nReference material for the whole workspace.\n",

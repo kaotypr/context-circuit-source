@@ -33,11 +33,6 @@ import (
 // ExtensionsPath is the workspace file listing the extensions a workspace uses.
 const ExtensionsPath = "extensions.yaml"
 
-// extensionCache holds the remote sources this machine fetched, one folder per
-// extension and commit. It sits under .context-circuit/local/, which every
-// workspace already ignores, so a fetched source is never committed.
-const extensionCache = ".context-circuit/local/extensions"
-
 // manifestName is the one fixed name in an extension folder.
 const manifestName = "extension.yaml"
 
@@ -263,7 +258,7 @@ func NewHookPoint(stage, when string) (HookPoint, error) {
 		}
 		return HookPoint{when, stage}, nil
 	}
-	if !slices.Contains(ExtensionStages, stage) {
+	if !slices.Contains(ExtensionStages, stage) && !slices.Contains(V3Stages, stage) {
 		return HookPoint{}, fmt.Errorf("unknown stage %q; the stages are %s, or a named stage <extension>/<stage> a skill declares", stage, strings.Join(ExtensionStages, ", "))
 	}
 	return HookPoint{when, stage}, nil
@@ -369,7 +364,7 @@ func checkSource(src ExtensionSource) error {
 
 // validateManifest checks a strictly decoded manifest. Paths are checked by
 // checkManifestFiles, which needs the folder.
-func validateManifest(m Manifest) error {
+func (s *Store) validateManifest(m Manifest) error {
 	if err := Name(m.ID); err != nil {
 		return fmt.Errorf("id: %w", err)
 	}
@@ -389,7 +384,10 @@ func validateManifest(m Manifest) error {
 		if err != nil {
 			return err
 		}
-		if seen[point.String()] {
+		if _, _, named := point.Named(); !named && !slices.Contains(s.stages(), point.Stage) {
+			return fmt.Errorf("unknown stage %q; the stages are %s, or a named stage <extension>/<stage> a skill declares", point.Stage, strings.Join(s.stages(), ", "))
+		}
+		if seen[point.String()] && s.V3 == nil {
 			return fmt.Errorf("%s appears twice; each point appears at most once", point)
 		}
 		seen[point.String()] = true
@@ -402,13 +400,13 @@ func validateManifest(m Manifest) error {
 			}
 		}
 	}
-	if err := validateManifestRoles(m); err != nil {
+	if err := validateManifestRoles(m, s.stages()); err != nil {
 		return err
 	}
 	if err := validateManifestSkills(m); err != nil {
 		return err
 	}
-	return validateManifestOverrides(m)
+	return validateManifestOverrides(m, s.workStage())
 }
 
 var settingPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -526,7 +524,7 @@ type loadedExtension struct {
 }
 
 // extensionFolder is the workspace-relative folder an entry's manifest sits in.
-func extensionFolder(entry ExtensionEntry) (string, error) {
+func (s *Store) extensionFolder(entry ExtensionEntry) (string, error) {
 	if err := checkSource(entry.Source); err != nil {
 		return "", err
 	}
@@ -536,7 +534,7 @@ func extensionFolder(entry ExtensionEntry) (string, error) {
 	if !commitPattern.MatchString(entry.Source.Commit) {
 		return "", errors.New("records no resolved commit")
 	}
-	folder := extensionCache + "/" + entry.ID + "/" + entry.Source.Commit
+	folder := s.localPath("extensions") + "/" + entry.ID + "/" + entry.Source.Commit
 	if entry.Source.Path != "" {
 		folder += "/" + filepath.ToSlash(filepath.Clean(filepath.FromSlash(entry.Source.Path)))
 	}
@@ -544,7 +542,9 @@ func extensionFolder(entry ExtensionEntry) (string, error) {
 }
 
 // cacheCheckout is the folder a remote entry's commit is fetched into.
-func cacheCheckout(id, commit string) string { return extensionCache + "/" + id + "/" + commit }
+func (s *Store) cacheCheckout(id, commit string) string {
+	return s.localPath("extensions") + "/" + id + "/" + commit
+}
 
 // loadExtension reads one entry's manifest without touching the network.
 func (s *Store) loadExtension(entry ExtensionEntry, index int) loadedExtension {
@@ -556,7 +556,7 @@ func (s *Store) loadExtension(entry ExtensionEntry, index int) loadedExtension {
 	if err := Name(entry.ID); err != nil {
 		return fail(extensionInvalid, err.Error())
 	}
-	folder, err := extensionFolder(entry)
+	folder, err := s.extensionFolder(entry)
 	if err != nil {
 		if entry.Source.Remote() && entry.Source.Commit == "" {
 			return fail(extensionInvalid, "the source records no resolved commit")
@@ -565,7 +565,7 @@ func (s *Store) loadExtension(entry ExtensionEntry, index int) loadedExtension {
 	}
 	loaded.Folder = folder
 	if entry.Source.Remote() {
-		checkout, err := s.Path(cacheCheckout(entry.ID, entry.Source.Commit))
+		checkout, err := s.Path(s.cacheCheckout(entry.ID, entry.Source.Commit))
 		if err != nil {
 			return fail(extensionInvalid, err.Error())
 		}
@@ -603,7 +603,12 @@ func (s *Store) loadExtension(entry ExtensionEntry, index int) loadedExtension {
 	if err := Decode(data, &manifest); err != nil {
 		return fail(extensionInvalid, folder+"/"+manifestName+": "+err.Error())
 	}
-	if err := validateManifest(manifest); err != nil {
+	if s.V3 != nil {
+		if err := aliasManifest(&manifest); err != nil {
+			return fail(extensionInvalid, folder+"/"+manifestName+": "+err.Error())
+		}
+	}
+	if err := s.validateManifest(manifest); err != nil {
 		if errors.Is(err, errEscapes) {
 			return fail(extensionEscapes, folder+"/"+manifestName+": "+err.Error())
 		}
@@ -720,6 +725,11 @@ type ScriptContext struct {
 	Record    *ScriptRecord
 	Records   []ScriptRecord
 	Worktrees map[string]string
+	// Target is the v3 task and plan the point fires for, as the flags that
+	// name them, for the call that confirms an each-time script. Task, Plan
+	// and Env are the same for the script itself.
+	Target          string
+	Task, Plan, Env string
 	// Dir is the worktree for a repository-scoped stage, and the workspace
 	// root when empty.
 	Dir string
@@ -820,7 +830,7 @@ func (s *Store) ResolveHooks(ctx context.Context, query HookQuery) (result HookR
 				continue
 			}
 			result.Stopped = true
-			resolve = append(resolve, extensionRemedy(loaded))
+			resolve = append(resolve, s.extensionRemedy(loaded))
 			continue
 		}
 		on, why := loaded.memberState(query.Member)
@@ -828,17 +838,17 @@ func (s *Store) ResolveHooks(ctx context.Context, query HookQuery) (result HookR
 			result.Skipped = append(result.Skipped, HookSkip{entry.ID, why})
 			continue
 		}
-		var hook *ManifestHook
+		var hooks []ManifestHook
 		for i := range loaded.Manifest.Hooks {
 			if point, _ := ParseHookPoint(loaded.Manifest.Hooks[i].At); point == query.Point {
-				hook = &loaded.Manifest.Hooks[i]
+				hooks = append(hooks, loaded.Manifest.Hooks[i])
 			}
 		}
-		overrides := pointOverrides(loaded, query.Point)
+		overrides := pointOverrides(loaded, query.Point, s.workStage())
 		if query.Confirm != "" {
 			overrides = nil
 		}
-		if hook == nil && len(overrides) == 0 {
+		if len(hooks) == 0 && len(overrides) == 0 {
 			continue
 		}
 		marked := []string(nil)
@@ -859,22 +869,21 @@ func (s *Store) ResolveHooks(ctx context.Context, query HookQuery) (result HookR
 		if marked == nil {
 			result.Overrides = append(result.Overrides, overrides...)
 		}
-		if hook == nil {
-			continue
-		}
-		if hook.Instructions != "" && query.Confirm == "" {
-			result.Instructions = append(result.Instructions, HookInstruction{
-				ID:           entry.ID,
-				File:         loaded.Folder + "/" + filepath.ToSlash(filepath.Clean(filepath.FromSlash(hook.Instructions))),
-				Settings:     entry.Settings,
-				Repositories: marked,
-			})
-		}
-		if hook.Script != nil {
-			if remedy := s.runHookScript(ctx, query, loaded, *hook, &result); remedy != "" {
-				resolve = append(resolve, remedy)
+		for _, hook := range hooks {
+			if hook.Instructions != "" && query.Confirm == "" {
+				result.Instructions = append(result.Instructions, HookInstruction{
+					ID:           entry.ID,
+					File:         loaded.Folder + "/" + filepath.ToSlash(filepath.Clean(filepath.FromSlash(hook.Instructions))),
+					Settings:     entry.Settings,
+					Repositories: marked,
+				})
 			}
-			confirmed = confirmed || query.Confirm == entry.ID && hook.Script.Consent == "each-time"
+			if hook.Script != nil {
+				if remedy := s.runHookScript(ctx, query, loaded, hook, &result); remedy != "" {
+					resolve = append(resolve, remedy)
+				}
+				confirmed = confirmed || query.Confirm == entry.ID && hook.Script.Consent == "each-time"
+			}
 		}
 	}
 	if query.Confirm != "" && !confirmed {
@@ -932,20 +941,22 @@ func (s *Store) runHookScript(ctx context.Context, query HookQuery, loaded loade
 	}
 	confirmed := false
 	if script.Consent == "each-time" {
-		if _, fired := CLIFiredStages[query.Point.Stage]; fired {
-			skip("each-time script not run: " + query.Point.String() + " is fired by `" + CLIFiredStages[query.Point.Stage] + "`, where no yes can be given; its author can move it to a stage the agent fires")
+		if command, fired := s.firedBy(query.Point.Stage); fired {
+			skip("each-time script not run: " + query.Point.String() + " is fired by `" + command + "`, where no yes can be given; its author can move it to a stage the agent fires")
 			return ""
 		}
 		if query.Confirm != id {
 			confirm := "extension hooks --stage " + query.Point.Stage + " --when " + query.Point.When
-			if query.Script.Record != nil {
+			if query.Script.Target != "" {
+				confirm += " " + query.Script.Target
+			} else if query.Script.Record != nil {
 				if query.Script.Record.Kind == "plan" {
 					confirm += " --plan " + query.Script.Record.ID
 				} else {
 					confirm += " --intent " + query.Script.Record.ID
 				}
 			}
-			if query.Scoped && len(query.Repositories) == 1 {
+			if query.Script.Target == "" && query.Scoped && len(query.Repositories) == 1 {
 				confirm += " --repo " + query.Repositories[0]
 			}
 			result.ConfirmationRequired = append(result.ConfirmationRequired, HookConfirmation{ID: id, Action: script.Action, Confirm: confirm + " --confirm " + id})
@@ -974,6 +985,7 @@ func (s *Store) runHookScript(ctx context.Context, query HookQuery, loaded loade
 		Point: query.Point.String(), WorkspaceRoot: s.Root, Member: query.Member,
 		Extension: ScriptExtension{ID: id, Settings: settings},
 		Record:    query.Script.Record, Records: query.Script.Records,
+		Task: query.Script.Task, Plan: query.Script.Plan, Env: query.Script.Env,
 		Worktrees: worktrees, Confirmed: confirmed,
 	})
 	result.Ran = append(result.Ran, run)
@@ -985,13 +997,13 @@ func (s *Store) runHookScript(ctx context.Context, query HookQuery, loaded loade
 }
 
 // extensionRemedy names what makes an unreadable extension readable.
-func extensionRemedy(loaded loadedExtension) string {
+func (s *Store) extensionRemedy(loaded loadedExtension) string {
 	id := loaded.Entry.ID
 	switch loaded.Fault {
 	case extensionUncached:
 		return "fetch it with `extension sync`"
 	case extensionNewerCLI:
-		return "upgrade the CLI through `.agents/skills/cc-cli/SKILL.md` to use " + id
+		return "upgrade the CLI through `" + s.cliSkill() + "` to use " + id
 	case extensionEscapes:
 		return "the author of " + id + " must keep every path inside its folder"
 	default:

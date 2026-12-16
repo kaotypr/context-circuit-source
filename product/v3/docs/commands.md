@@ -5,6 +5,11 @@ Usage: context-circuit [--workspace PATH] [--json] [--offline] COMMAND [OPTIONS]
 The person never types these: the agent runs them and turns each next block
 into one question with a suggested answer. Read commands accept --json.
 
+agent settings               the model and effort each role uses on each host, and which are yours alone
+agent configure --host claude-code|codex|cursor --role ROLE --model MODEL --effort EFFORT [--local] set a role's model and effort for the team, or with --local only for this machine (inherit means the host's own)
+agent setup [--host HOST]    write the role definitions and extension skills this machine's hosts read; never over a file someone edited
+agent dispatch --host HOST --role explorer|planner|worker|reviewer|x-EXTENSION-ROLE [--task TASK [--plan PLAN]] [--text ASSIGNMENT] [--path DIR] [--shared] [--review-requested] [--override NAME --round N] write the whole brief for one subagent: its working copy, the plan and intent, what it may change, and what it returns
+
 task deliver --task TASK --env ENV record the person's choice of environment and list the requests that can open now, one per plan in order; run again as plans arrive
 task replay --task TASK --plan PLAN --env ENV after an earlier plan in the same repository landed as a squash: put this plan's commits on top of it, on its --to-ENV branch
 task confirm --task TASK --env ENV --text WHAT-THEY-SAW [--accept-evidence] [--criterion C ...] record "it works" for these exact commits, from what the person saw or their acceptance of the agent's test; a bare ok is refused
@@ -37,6 +42,17 @@ env add NAME --branch BRANCH [--deploy JOB] [--try URL] [--accounts REF] [--merg
 env set NAME [--branch B] [--branch-for REPO=B] [--release PATTERN] [--deploy JOB] [--deploy-for REPO=JOB] [--after ENV|--no-after] [--merge agent|person] [--try URL] [--accounts REF] [--reveal allow|never] [--exclude REPO] change an environment
 env remove NAME              remove a test environment
 env check                    refuse a broken environment file, and test that gh or glab can read each repository
+
+extension list               each extension in extensions.yaml: on or off for you, its stages, roles and skills, and whether its scripts are allowed here
+extension add --id ID (--path FOLDER | --url URL --ref TAG [--subpath FOLDER]) [--repo REPO ...] use an extension: a folder in this workspace, or a Git repository pinned to the commit its ref names
+extension update --id ID --ref TAG move a Git extension to another ref and record its commit
+extension remove --id ID     stop using an extension
+extension enable --id ID [--member ID] switch an extension on for you (or a member)
+extension disable --id ID [--member ID] switch an extension off for you (or a member)
+extension sync [--prune]     fetch the recorded commits this machine lacks; reports a ref that moved, never follows it
+extension allow --id ID      on the person's yes: let this exact version's scripts run for you on this machine
+extension override --id ID (--allow NAME [--rounds N] | --revoke NAME) on the person's yes: let an extension change one of the overridable defaults
+extension hooks --stage STAGE --when before|after [--task TASK [--plan PLAN]] [--repo REPO] [--confirm ID] what extensions add at a point: instructions to follow, and its allowed scripts run
 
 ask [--query TEXT] [--env ENV] select the production notes, the environment's changes backed by Git, and borrowed knowledge for a question (writes no prose)
 
