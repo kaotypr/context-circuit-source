@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -253,31 +255,68 @@ func mustRun(dir string, args ...string) string {
 }
 
 // RevertedBy finds a commit on ref after sha whose message says it reverts
-// sha and which is not itself reverted. It returns "" when sha still stands.
-func RevertedBy(dir, sha, ref string) string {
-	return revertedBy(dir, sha, ref, 0)
+// sha, or one of the GitLab merge requests that brought it, and which is not
+// itself reverted. It returns "" when sha still stands.
+func RevertedBy(dir, sha, ref string, requests ...int) string {
+	return revertedBy(dir, sha, []string{sha}, requests, ref, 0)
 }
 
-func revertedBy(dir, sha, ref string, depth int) string {
+// GitLab's revert button on a merge request names the request, not a commit:
+// "This reverts merge request !12". Its merge commits name theirs.
+var (
+	revertsRequest = regexp.MustCompile(`This reverts merge request !(\d+)`)
+	mergesRequest  = regexp.MustCompile(`(?m)^See merge request \S*!(\d+)\s*$`)
+)
+
+func revertedBy(dir, after string, shas []string, requests []int, ref string, depth int) string {
 	if depth > 6 {
 		return ""
 	}
-	out, err := Run(dir, "log", "--format=%H%x1f%B%x1e", "--grep", "This reverts commit "+sha, sha+".."+ref)
+	wanted := map[string]bool{}
+	for _, n := range requests {
+		wanted[strconv.Itoa(n)] = true
+	}
+	for _, sha := range shas {
+		if m := mergesRequest.FindStringSubmatch(mustRun(dir, "log", "-n1", "--format=%B", sha)); m != nil {
+			wanted[m[1]] = true
+		}
+	}
+	args := []string{"log", "--format=%H%x1f%B%x1e"}
+	for _, sha := range shas {
+		args = append(args, "--grep", "This reverts commit "+sha)
+	}
+	if len(wanted) > 0 {
+		args = append(args, "--grep", "This reverts merge request !")
+	}
+	out, err := Run(dir, append(args, after+".."+ref)...)
 	if err != nil {
 		return ""
+	}
+	reverts := func(msg string) bool {
+		for _, sha := range shas {
+			if strings.Contains(msg, "This reverts commit "+sha) {
+				return true
+			}
+		}
+		m := revertsRequest.FindStringSubmatch(msg)
+		return m != nil && wanted[m[1]]
 	}
 	// git log lists newest first; the oldest standing revert is the answer,
 	// but any standing revert means reverted.
 	for _, rec := range strings.Split(out, "\x1e") {
 		parts := strings.SplitN(strings.TrimSpace(rec), "\x1f", 2)
-		if len(parts) != 2 || !strings.Contains(parts[1], "This reverts commit "+sha) {
-			continue
-		}
-		if revertedBy(dir, parts[0], ref, depth+1) != "" {
+		if len(parts) != 2 || !reverts(parts[1]) {
 			continue
 		}
 		// A revert can arrive through a merge of a revert branch; either way
-		// it is on ref because log walked ref.
+		// it is on ref because log walked ref. That merge can be reverted too.
+		again := []string{parts[0]}
+		if m := MergePoint(dir, parts[0], ref); m != parts[0] {
+			again = append(again, m)
+		}
+		if revertedBy(dir, parts[0], again, nil, ref, depth+1) != "" {
+			continue
+		}
 		return parts[0]
 	}
 	return ""

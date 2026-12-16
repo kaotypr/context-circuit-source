@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -327,4 +328,57 @@ func TestWaitingForReleaseIsNotLive(t *testing.T) {
 	}
 	w.ok("task", "fold", "--task", "maya/w")
 	w.ok("task", "close", "--task", "maya/w")
+}
+
+// GitLab's revert button on a merge request names the request, not a commit.
+func TestGitLabMergeRequestRevertReadsReverted(t *testing.T) {
+	w := stagingWorld(t)
+	_, m := deliverToStaging(w, "maya/r", "services/api/limit.txt") // request 1
+	s := w.server
+	// revertVia reverts a merge on its own branch and merges that branch.
+	revertVia := func(merge string, reverted, request int) string {
+		git(t, s, "checkout", "--quiet", "-b", fmt.Sprintf("revert-%d", request))
+		git(t, s, "revert", "--no-commit", "-m", "1", merge)
+		git(t, s, "commit", "--quiet", "-m", fmt.Sprintf("Revert \"Merge branch\"\n\nThis reverts merge request !%d", reverted))
+		git(t, s, "checkout", "--quiet", "staging")
+		git(t, s, "merge", "--quiet", "--no-ff", "-m", fmt.Sprintf("Merge branch 'revert'\n\nSee merge request acme/shop!%d", request), fmt.Sprintf("revert-%d", request))
+		git(t, s, "push", "--quiet", "origin", "staging")
+		return git(t, s, "rev-parse", "HEAD")
+	}
+	// Another request whose number only starts the same.
+	git(t, s, "commit", "--quiet", "--allow-empty", "-m", "Revert \"other\"\n\nThis reverts merge request !12")
+	git(t, s, "push", "--quiet", "origin", "staging")
+	if st := w.state("maya/r", "staging", ""); st.State != "running" {
+		t.Fatalf("!12 is not !1: %+v", st)
+	}
+	rv := revertVia(m, 1, 20)
+	if st := w.state("maya/r", "staging", ""); st.State != "reverted" {
+		t.Fatalf("revert of !1: %+v", st)
+	}
+	revertVia(rv, 20, 21)
+	if st := w.state("maya/r", "staging", ""); st.State != "running" {
+		t.Fatalf("the revert was reverted: %+v", st)
+	}
+}
+
+// Without the forge, the merge commit's own message names the request.
+func TestGitLabRevertIsFoundWithoutTheForge(t *testing.T) {
+	w := stagingWorld(t)
+	wt := w.readyTask("maya/o", "shop", "services/**")
+	w.commit(wt, "maya/o", "services/api/limit.txt", "5M\n")
+	w.merge("cc/maya/o--p1", "staging", "merge")
+	s := w.server
+	git(t, s, "commit", "--quiet", "--amend", "-m", "Merge branch 'x' into 'staging'\n\nSee merge request acme/shop!7")
+	m := git(t, s, "rev-parse", "HEAD")
+	git(t, s, "push", "--quiet", "--force", "origin", "staging")
+	w.forge.noLogin = true
+	if st := w.state("maya/o", "staging", ""); st.State != "merged" {
+		t.Fatalf("%+v", st)
+	}
+	git(t, s, "revert", "--no-commit", "-m", "1", m)
+	git(t, s, "commit", "--quiet", "-m", "Revert \"x\"\n\nThis reverts merge request !7")
+	git(t, s, "push", "--quiet", "origin", "staging")
+	if st := w.state("maya/o", "staging", ""); st.State != "reverted" {
+		t.Fatalf("%+v", st)
+	}
 }

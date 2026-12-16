@@ -488,7 +488,15 @@ func (r *Reader) cell(t *ws.Task, p *ws.Plan, env string) Cell {
 		return c
 	}
 	c.Point = point
-	if rv := gitx.RevertedBy(dir, point, envRef); rv != "" {
+	// The requests whose merge brought point here: a later or earlier request
+	// of the same plan brought other work.
+	var brought []int
+	for _, rq := range reqs {
+		if rq.State == forge.Merged && rq.MergeCommit != "" && (rq.MergeCommit == point || gitx.IsAncestor(dir, point, rq.MergeCommit)) {
+			brought = append(brought, rq.Number)
+		}
+	}
+	if rv := gitx.RevertedBy(dir, point, envRef, brought...); rv != "" {
 		c.State, c.Evidence = Reverted, fmt.Sprintf("commit %s on %s reverts it", short(rv), target.Branch)
 		return c
 	}
