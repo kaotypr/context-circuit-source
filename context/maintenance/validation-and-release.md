@@ -43,6 +43,8 @@ Owner:
 
 - `context-circuit-source@scripts/check-release.sh` — the broad check a change
   here runs before it is published.
+- `context-circuit-source@release/acceptance-3.0.md` — what a person has to run
+  before 3.0.0, on real repositories and real hosts.
 - `context-circuit-source@scripts/rehearse-release.sh` — the same check, as a
   version not set yet.
 - `context-circuit-source@.github/workflows/` — the matrix that proves behavior
@@ -93,7 +95,8 @@ produced outside CI, by whoever changes what agents see. Host behavior that
 was not exercised is reported as not exercised, and a claim about a host is
 never stronger than the runs behind it.
 
-No 3.0 run exists yet, so host behavior on the 3.0 template is not exercised. The
+No 3.0 run exists yet, so host behavior on the 3.0 template is not exercised, and
+neither is a real forge or pipeline; the acceptance list says what to run. The
 2.6.0 baseline ran one run per scenario per host on 2026-11-11 and
 2026-11-12:
 
