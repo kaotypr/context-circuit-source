@@ -135,8 +135,20 @@ func Save(root, member, message string, paths []string) SaveResult {
 		}
 		upstream := "refs/remotes/origin/" + branch
 		if gitx.Resolve(root, upstream) != "" && !gitx.IsAncestor(root, upstream, "HEAD") {
-			if _, err := gitx.Run(root, "rebase", "--quiet", upstream); err != nil {
+			// Uncommitted edits stay in the checkout: they are set aside for the
+			// replay and put back. Where main changed the same file, putting them
+			// back could conflict, so nothing moves and the commit waits here.
+			if both := editedOnBoth(root, upstream); len(both) > 0 {
+				return SaveResult{Committed: true, Err: fmt.Errorf("main also changed %s, which has uncommitted edits here; commit or put them aside, then save again", strings.Join(both, ", "))}
+			}
+			if _, err := gitx.Run(root, "rebase", "--quiet", "--autostash", upstream); err != nil {
+				// Only a replay that stopped on unmerged files is a conflict. A
+				// replay that did not start leaves the commit on this branch.
+				unmerged, _ := gitx.Run(root, "ls-files", "--unmerged")
 				_, _ = gitx.Run(root, "rebase", "--abort")
+				if unmerged == "" {
+					return SaveResult{Committed: true, Err: err}
+				}
 				keep := fmt.Sprintf("cc-unsaved/%s-%d", member, time.Now().Unix())
 				_, _ = gitx.Run(root, "branch", keep, "HEAD")
 				if _, err := gitx.Run(root, "reset", "--quiet", "--keep", upstream); err != nil {
@@ -150,4 +162,25 @@ func Save(root, member, message string, paths []string) SaveResult {
 		}
 	}
 	return SaveResult{Committed: true, Err: fmt.Errorf("push to %s was rejected three times", branch)}
+}
+
+// editedOnBoth lists tracked files with uncommitted edits that upstream also
+// changed since this branch left it.
+func editedOnBoth(root, upstream string) []string {
+	local, _ := gitx.Run(root, "diff", "--name-only", "--no-renames", "HEAD")
+	if local == "" {
+		return nil
+	}
+	theirs, _ := gitx.Run(root, "diff", "--name-only", "--no-renames", "HEAD..."+upstream)
+	changed := map[string]bool{}
+	for _, f := range gitx.Lines(theirs) {
+		changed[f] = true
+	}
+	var both []string
+	for _, f := range gitx.Lines(local) {
+		if changed[f] {
+			both = append(both, f)
+		}
+	}
+	return both
 }
