@@ -414,7 +414,7 @@ type definitionRole struct {
 func (s *Store) definitionRoles() ([]definitionRole, error) {
 	var roles []definitionRole
 	for _, name := range ShippedRoles {
-		roles = append(roles, definitionRole{name, Roles[name]})
+		roles = append(roles, definitionRole{name, s.shippedRole(name)})
 	}
 	member, _ := s.ActiveMember()
 	extension, err := s.extensionRoles(member)

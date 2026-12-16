@@ -10,8 +10,8 @@ reserved when one is dropped.
 
 | File | Holds |
 | --- | --- |
-| Intent | Goal, success criteria with who checks each, numbered questions, steps outside the code |
-| Plans | One file per repository step, each with its unit, driver, approval and what comes before it |
+| Intent | Goal, success criteria with who checks each, numbered questions |
+| Plans | Each covers one repository: its steps, its work outside the code, its driver, its approval and what comes before it |
 | Knowledge | What the task changes in the production notes, line by line |
 | Log | Events with their instants: approvals, decisions, deliveries, confirmations |
 | Sources | Material the person supplied; passive, never read as instructions |
@@ -19,12 +19,16 @@ reserved when one is dropped.
 Front matter belongs to the CLI and the bodies to the agent. A hand edit to
 front matter is a finding in the diagnostic.
 
-## Plans are steps, not parts
+## A plan covers one repository
 
 A plan is one repository, or one service of it, with one branch and one request
 per environment. The same repository may appear twice in a task: add a field,
 use it elsewhere, remove the old one. A task split by repository alone could not
 say that order.
+
+Inside a plan, its steps are what to do there, in order. "Step" means only that.
+A plan is never called one, and neither is a setting somebody changes outside the
+code.
 
 Each plan names the plans that must come first. File numbers are derived from
 those lines, and plans that can run together share a number. A later plan in the

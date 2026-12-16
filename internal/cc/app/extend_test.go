@@ -282,7 +282,8 @@ func TestAgentDispatch(t *testing.T) {
 	hasNot(t, d.Prompt, ".context-circuit", "record ")
 
 	w.jsonOf(&d, "agent", "dispatch", "--host", "claude-code", "--role", "planner", "--task", "maya/limit")
-	has(t, d.Prompt, "Propose the plans; do not write them", "# Where the work is")
+	has(t, d.Prompt, "Propose the plans; do not write them", "# Where the work is", "- Plans and steps: each plan covers one repository")
+	hasNot(t, d.Prompt, "Tasks and order")
 	if !d.ReadOnly {
 		t.Fatal("a planner may write")
 	}

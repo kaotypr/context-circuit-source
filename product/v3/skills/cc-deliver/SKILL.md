@@ -8,7 +8,7 @@ description: Deliver a task to the environment the person chooses, watch it to r
 ## Choose where
 
 `task where --task T --json` lists every environment as open or closed with
-its reason (a repository cannot reach it, not approved, steps outside the code
+its reason (a repository cannot reach it, not approved, work outside the code
 owed, a required confirmation missing or for an earlier build, a predecessor
 not live, knowledge.md checked against earlier commits, or the member not on
 the release list). Offer the open ones, explain the closed ones in one line
@@ -20,9 +20,9 @@ open draft requests naming who can release.
 
 ## Outside the code
 
-Ask person-owned steps in plain words; draft a message for the person to send
-for operations-owned steps. Record each with `task decide --outside ID --done
---env ENV --text "..."` (or `--waive`). Production shows its own steps again.
+Ask for person-owned work in plain words; draft a message for the person to send
+for operations-owned work. Record each with `task decide --outside ID --done
+--env ENV --text "..."` (or `--waive`). Production shows its own items again.
 
 ## Request
 
@@ -57,7 +57,7 @@ Where no deploy job exists, say plainly that whether it is running is
 unknown and the person's check is the proof.
 
 Once every plan is there, run the plans' checks and the intent's checks against the environment's try address and report
-what ran and what came back. Turn person criteria into short numbered steps
+what ran and what came back. Turn person criteria into short numbered instructions
 using the try address and the accounts reference (never a password). In a
 test environment you may drive a browser where the host has one; never in
 production. Ask "Does it work?" with no suggested answer, once for the whole
@@ -104,7 +104,7 @@ ENV` (the difference file) and offer to bring local branches up to date
 (`sync`).
 
 Review comments: `task where` counts unresolved ones. On request, or at the
-next delivery step, read them, fix what is clearly asked on that plan's branch,
+next delivery, read them, fix what is clearly asked on that plan's branch,
 reply on the request, update knowledge.md if the truth changed, and say so in
 one sentence. A comment that changes the goal goes to the person.
 

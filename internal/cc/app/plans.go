@@ -191,15 +191,15 @@ func checkSpec(c *ctx, s *planSpec) error {
 		}
 		for _, o := range p.Outside {
 			if o.ID == "" || o.What == "" || o.Owner == "" {
-				return fmt.Errorf("plan %s: each step outside the code needs id, what and owner", p.Slug)
+				return fmt.Errorf("plan %s: each item of work outside the code needs id, what and owner", p.Slug)
 			}
 			if outside[o.ID] {
-				return fmt.Errorf("outside step %s is named twice; ids are unique in the task", o.ID)
+				return fmt.Errorf("work outside the code %s is named twice; ids are unique in the task", o.ID)
 			}
 			outside[o.ID] = true
 			for _, e := range o.Envs {
 				if _, ok := c.w.Config.Env(e); !ok {
-					return fmt.Errorf("outside step %s names unknown environment %q", o.ID, e)
+					return fmt.Errorf("work outside the code %s names unknown environment %q", o.ID, e)
 				}
 			}
 		}
@@ -292,7 +292,7 @@ func approvePlan(c *ctx, t *ws.Task, slug, text string) (*Result, error) {
 	if !t.ApprovalCurrent() {
 		return nil, errors.New("the intent is not approved (or changed since approval); a plan is approved after it")
 	}
-	if p.Body == ws.PlanSkeleton(p.Slug) {
+	if p.IsSkeleton() {
 		return nil, fmt.Errorf("plan %s still has the empty skeleton; write it before asking for approval", slug)
 	}
 	me, err := c.w.Active()

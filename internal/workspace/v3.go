@@ -303,7 +303,7 @@ func (s *Store) DispatchTask(a Assignment) (Dispatch, error) {
 	}
 	if a.Override.Name != "" {
 		if a.Plan == "" {
-			return Dispatch{}, fmt.Errorf("--override %s runs a step of a plan's work: pass --plan", a.Override.Name)
+			return Dispatch{}, fmt.Errorf("--override %s runs inside a plan's work: pass --plan", a.Override.Name)
 		}
 		resolved, err := s.dispatchOverride(a.Override.Name, a.Role, a.Repositories)
 		if err != nil {
@@ -444,3 +444,32 @@ func CheckRemote(url string) error { return checkRemote(url) }
 
 // BorrowedIndex is the file that maps a borrowed repository, or "".
 func BorrowedIndex(root string) string { return detectKnowledgeIndex(root) }
+
+// v3Planner is what a planner answers for a task. In 2.6 it listed the tasks
+// inside one plan; here a task is what it plans, its plans each cover one
+// repository, and steps are the items inside a plan.
+var v3Planner = Role{
+	Description: "Propose the plans of one task, and each plan's steps, using repository evidence.",
+	Instructions: `Read the approved intent above and the relevant code. Then answer under these headings:
+
+- Verdict: feasible, feasible-with-changes, or not-feasible.
+- Approach: how the outcome is reached.
+- Plans and steps: each plan covers one repository, or one service of it. Give its repository, its paths, the plans that must come before it, and its steps in order. A repository that must change again after another one gets a second plan.
+- Risks and checks: the check commands and where they are defined.
+- Plan shape: single, or the split you propose with reasons.
+
+Run no tests, linters, or builds: a check you name is one you read, never one you saw pass.
+Not-feasible is a complete answer: return it with its reasons instead of plans.
+The coordinator decides the split and saves the plans, so none exists yet and none is yours to number.
+Do not implement, do not request approval, do not edit files, and do not launch other agents.`,
+	ReadOnly: true,
+	Headings: []string{"Verdict", "Approach", "Plans and steps", "Risks and checks", "Plan shape"},
+}
+
+// shippedRole is a shipped role as this workspace's schema words it.
+func (s *Store) shippedRole(name string) Role {
+	if s.V3 != nil && name == "planner" {
+		return v3Planner
+	}
+	return Roles[name]
+}

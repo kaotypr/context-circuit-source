@@ -8,7 +8,7 @@ the other.
 | Folder | Holds | Written by |
 | --- | --- | --- |
 | Production | Durable notes describing what is live | A fold after a production landing, or knowledge maintenance |
-| Each test environment | One difference file per task there and not yet live | The landing step, copied from the task |
+| Each test environment | One difference file per task there and not yet live | Landing, which copies it from the task |
 
 An empty test folder means that environment equals production. A single tree for
 everything was what 2.6 had, and a change merged to a test branch then read as

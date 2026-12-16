@@ -33,9 +33,10 @@ the repositories for the business word finds nothing without it.
 | Local task | A task whose records stay on this machine until its member shares it | `context-circuit-source@internal/cc/app/save.go` `localTaskOf` |
 | Next block | The offer, options, suggested option and reason each stage ends with | `context-circuit-source@internal/cc/app/app.go` `Next` |
 | Pin | The CLI version a workspace records and its launcher runs | `context-circuit-source@internal/cc/app/pin.go` |
-| Plan | One repository step of a task, with its own branch and one request per environment | `context-circuit-source@internal/cc/ws/plans.go` `Plan` |
+| Plan | The part of a task that covers one repository: its steps, its own branch and one request per environment | `context-circuit-source@internal/cc/ws/plans.go` `Plan` |
 | Replay | Putting only a later plan's commits on top of an earlier one that landed as a squash | `context-circuit-source@internal/cc/where/where.go` `ReplayOf` |
 | Sharing | A member's standing consent for their workspace records to be committed and pushed | `context-circuit-source@internal/cc/app/save.go` `Save` |
+| Step | One item of work inside a plan, in order; nothing else is called a step | `context-circuit-source@internal/cc/ws/plans.go` `StepsHeadings` |
 | Task | One goal somebody asked for, a folder named for its member and a slug | `context-circuit-source@internal/cc/ws/task.go` `TaskName` |
 | Trailer lines | The two lines in a task commit that let it be recognised after a squash or rebase | `context-circuit-source@internal/cc/where/where.go` `planCommits` |
 | Unit | A repository, or one service of it, that a plan works on and an environment deploys | `context-circuit-source@internal/cc/ws/config.go` `Unit` |

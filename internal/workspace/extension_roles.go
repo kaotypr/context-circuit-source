@@ -114,8 +114,8 @@ func manifestRoleFiles(m Manifest) []roleFileRef {
 // resolveRole returns the role a name dispatches or configures: a shipped one,
 // or an extension role declared by an extension on for this machine's member.
 func (s *Store) resolveRole(name string) (Role, error) {
-	if r, ok := Roles[name]; ok {
-		return r, nil
+	if _, ok := Roles[name]; ok {
+		return s.shippedRole(name), nil
 	}
 	if !strings.HasPrefix(name, "x-") {
 		return Role{}, fmt.Errorf("unknown agent role: %s", name)

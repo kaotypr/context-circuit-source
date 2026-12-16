@@ -37,7 +37,7 @@ Four consequences shape the product:
 | --- | --- |
 | Task | One goal somebody asked for, named member and slug |
 | Intent | What they get, and how anyone will know |
-| Plan | How: one repository step with its own branch and request |
+| Plan | How: it covers one repository and lists its steps, with its own branch and request |
 | Environment | Production, and each test environment the maintainer declared |
 
 Branch names, commands and file paths are the agent's business.

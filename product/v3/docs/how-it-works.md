@@ -14,7 +14,7 @@ status by hand.
 | `knowledge/<env>/` | one difference file per task there and not yet live |
 | `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ |
 | `.cc/` | shipped by the template: skills, docs, launcher, installers, CLI_VERSION |
-| `extensions.yaml`, `roles.yaml` | optional: extra steps around a stage, and the model each agent role uses |
+| `extensions.yaml`, `roles.yaml` | optional: extra work around a stage, and the model each agent role uses |
 | `.local/` | this machine only: active member, checkouts, claims, forge cache |
 
 A task made with `task new --local` keeps its records on this machine: they
@@ -23,7 +23,8 @@ task is claimed by the conversation working on it, named by `CC_SESSION` or
 the host's own conversation id; a host that gives none makes the machine one
 conversation.
 
-A plan is one repository step with one branch and one request per environment:
+A plan covers one repository, or one service of it, and lists its steps in
+order. It has one branch and one request per environment:
 `plans/NN-<repo>--<plan>.md`, branch `cc/<member>/<task>--<plan>`. Its `after`
 line names the plans that must come first; the CLI numbers the files from it,
 and plans that can run together share a number. A repository may appear twice

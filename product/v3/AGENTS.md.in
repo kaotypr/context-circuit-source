@@ -18,7 +18,7 @@ install the pinned version and act on none of that output.
 
 A person learns four words: **task** (one goal someone asked for, named
 member/slug), **intent** (what they get and how we will know), **plan** (how:
-one per repository step, each with its own branch and request, in order) and **environment**
+each covers one repository, with its steps, its own branch and its own request; in order) and **environment**
 (production and the test environments the maintainer declared). Never make a
 person learn branch names, IDs or commands.
 
@@ -109,7 +109,7 @@ Only three exist, each a person's yes recorded once:
 | Plan | Only questions whose answer changes what the person gets | cc-work |
 | Work | Short progress, then each criterion met, not met or not checked, and the checks that ran | cc-work |
 | Deliver | Each environment open or closed with the reason; the next test environment suggested | cc-deliver |
-| Check | Steps to try it at the try address; "does it work?" with no suggestion | cc-deliver |
+| Check | How to try it at the try address; "does it work?" with no suggestion | cc-deliver |
 | Live | The fold runs by itself; a short before and after of each note | cc-deliver |
 | Finish | Close and archive; then an offer to clean this machine's working copies | cc-deliver |
 
@@ -132,7 +132,7 @@ after an hour of quiet), or start a new task.
 Before executing, state the size in plain words. Suggest plan only, and wait
 for a yes before executing (`task start --size-ok`), when the work spans more
 than three repositories, has many plans, includes a data migration, or has an
-operations-owned step outside the code. When one task holds several results,
+operations-owned work outside the code. When one task holds several results,
 propose several tasks instead (cc-task).
 
 ## Working to the goal

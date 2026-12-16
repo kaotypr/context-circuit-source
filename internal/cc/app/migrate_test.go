@@ -31,7 +31,7 @@ func TestMigrateFrom26(t *testing.T) {
 		"context/domains/refunds.md":               "# Refunds\n\nLimit is 2M.\n",
 		"context/glossary.md":                      "# Glossary\n",
 		"intent/i100-refund-limit.md":              "---\nid: i100\ncreated_by: rina\ncreated_at: 2026-11-01T00:00:00Z\napproved_at: 2026-11-02T00:00:00Z\n---\n# Refund limit\n\nGoal.\n",
-		"plans/p1000-api/plan.md":                  "---\nid: p1000\ncreated_by: rina\ncreated_at: 2026-11-02T00:00:00Z\nintent: i100\nrepositories: [shop]\n---\n# API\n",
+		"plans/p1000-api/plan.md":                  "---\nid: p1000\ncreated_by: rina\ncreated_at: 2026-11-02T00:00:00Z\nintent: i100\nrepositories: [shop]\n---\n# API\n\n## Approach\n\nOne field.\n\n```md\n## Tasks and order\n```\n\n## Tasks and order\n\n- Add the field.\n",
 		"plans/p1001-web.md":                       "---\nid: p1001\ncreated_by: rina\ncreated_at: 2026-11-02T00:00:00Z\nintent: i100\nrepositories: [shop]\ndepends_on: [p1000]\n---\n# Web\n",
 		"plans/p1002-alone.md":                     "---\nid: p1002\ncreated_by: maya\ncreated_at: 2026-11-03T00:00:00Z\nrepositories: [shop]\n---\n# Standalone fix\n",
 		"intent/_archive/i101-old.md":              "---\nid: i101\ncreated_by: maya\ncreated_at: 2026-10-01T00:00:00Z\ncompleted_at: 2026-10-05T00:00:00Z\n---\n# Old\n",
@@ -84,6 +84,10 @@ func TestMigrateFrom26(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, p)); err == nil {
 			t.Errorf("%s should be gone", p)
 		}
+	}
+	api, _ := os.ReadFile(filepath.Join(dir, "tasks/rina/refund-limit/plans/01-shop--api.md"))
+	if !strings.Contains(string(api), "## Steps\n\n- Add the field.") || !strings.Contains(string(api), "```md\n## Tasks and order\n```") {
+		t.Errorf("a 2.6 plan lists its steps under Steps, and its code blocks stay:\n%s", api)
 	}
 	plan, _ := os.ReadFile(filepath.Join(dir, "tasks/rina/refund-limit/plans/02-shop--web.md"))
 	if !strings.Contains(string(plan), "after:\n  - api") && !strings.Contains(string(plan), "after:\n    - api") || !strings.Contains(string(plan), "was: p1001") {

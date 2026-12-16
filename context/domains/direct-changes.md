@@ -10,7 +10,7 @@ it approved is how that drift is caught before any code is touched.
 
 Where the request already fixes the outcome — rename this flag, raise this
 timeout, correct this message — nothing was derived, so there is nothing derived
-to approve. The steps then buy protection against a risk that is not
+to approve. That path then buys protection against a risk that is not
 present, and the cost is real: a candidate released with only the planned path
 made small changes annoying enough to avoid, which is how a product stops being
 used for the work it should be easiest at.

@@ -22,8 +22,8 @@ func init() {
 		command{name: "task show", usage: "--task TASK", summary: "the task's intent, questions, plan and stage, with the review offer", run: taskShow},
 		command{name: "task list", usage: "[--all] [--archived]", summary: "your open tasks, newest first, each with its stage and what it waits on", run: taskList},
 		command{name: "task approve", usage: "--task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share] | --task TASK --plan PLAN --text WORDS", summary: "stamp approval of the intent, or of one plan, in the person's words; refused while a question has no answer", run: taskApprove},
-		command{name: "task decide", usage: "--task TASK --text WORDS [--outside ID --done|--waive] [--env ENV]", summary: "record a decision, or settle an Outside the code step", run: taskDecide},
-		command{name: "task plan", usage: "--task TASK --spec FILE [--remove PLAN ...]", summary: "save one plan file per repository step, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps", run: taskPlan},
+		command{name: "task decide", usage: "--task TASK --text WORDS [--outside ID --done|--waive] [--env ENV]", summary: "record a decision, or settle work outside the code", run: taskDecide},
+		command{name: "task plan", usage: "--task TASK --spec FILE [--remove PLAN ...]", summary: "save one plan file per repository change, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps", run: taskPlan},
 		command{name: "task order", usage: "--task TASK", summary: "the plans in order, with who drives each and its approval", run: taskOrder},
 		command{name: "task start", usage: "--task TASK [--plan PLAN] [--size-ok]", summary: "cut each plan's branch, from the fresh start branch or the earlier plan it builds on, and prepare its working copy; run again for plans that waited", run: taskStart},
 		command{name: "task report", usage: "--task TASK --state progress|ready|stopped --text WORDS", summary: "record progress, ready to deliver, or stopped with a problem", run: taskReport},
@@ -253,7 +253,7 @@ func planSize(c *ctx, t *ws.Task) (bool, string) {
 		why = append(why, "it includes a data migration")
 	}
 	if operations {
-		why = append(why, "operations owns a step outside the code")
+		why = append(why, "operations owns work outside the code")
 	}
 	return len(why) > 0, strings.Join(why, ", ")
 }
@@ -372,17 +372,17 @@ func taskDecide(c *ctx, args []string) (*Result, error) {
 	line := fmt.Sprintf("decided by %s: %s", me.ID, *text)
 	if *outside != "" {
 		if *done == *waive {
-			return nil, usage("an Outside the code step is settled with --done or --waive")
+			return nil, usage("work outside the code is settled with --done or --waive")
 		}
 		if !hasOutside(t, *outside) {
-			return nil, fmt.Errorf("no plan has a step outside the code named %q", *outside)
+			return nil, fmt.Errorf("no plan has work outside the code named %q", *outside)
 		}
 		ev.Kind, ev.Item = "outside", *outside
 		ev.State = "done"
 		if *waive {
 			ev.State = "waived"
 		}
-		line = fmt.Sprintf("outside step %s %s by %s: %s", *outside, ev.State, me.ID, *text)
+		line = fmt.Sprintf("outside the code: %s %s by %s: %s", *outside, ev.State, me.ID, *text)
 	}
 	unlock, err := c.w.Lock()
 	if err != nil {

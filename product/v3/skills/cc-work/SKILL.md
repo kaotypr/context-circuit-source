@@ -1,6 +1,6 @@
 ---
 name: cc-work
-description: Plan a task from real code (one plan file per repository step, each with its own branch and request, in order), then work to the goal in the plans' own branches with the fix loop.
+description: Plan a task from real code (each plan covers one repository, lists its steps, and has its own branch and request, in order), then work to the goal in the plans' own branches with the fix loop.
 ---
 
 # Plan and work
@@ -22,7 +22,7 @@ description: Plan a task from real code (one plan file per repository step, each
      - plan: add-limit
        repo: pickup-platform/api     # repo, or repo/service
        paths: [services/api/**]
-       outside:                      # steps outside the code
+       outside:                      # work outside the code
          - id: limit
            what: set REASSIGN_LIMIT=3
            owner: operations         # person, operations or agent
@@ -44,7 +44,8 @@ description: Plan a task from real code (one plan file per repository step, each
    `plans/NN-<repo>--<plan>.md`; NN follows `after`, and plans that can run
    together share a number. Never rename or number a file yourself. To change
    the plans, run it again with all of them; `--remove PLAN` takes one away.
-   Then write each file's body: Changes, Why, Risks, as detailed as an
+   Then write each file's body: Steps (numbered, in the order you do them),
+   Why, Risks, as detailed as an
    engineer needs to review that repository alone.
 4. Write `knowledge.md` (see AGENTS.md) and run `task knowledge` once there is
    a branch.

@@ -45,7 +45,7 @@ decide the outcome and every outward action.
 | --- | --- |
 | Task | One goal someone asked for |
 | Intent | What you get, and how we will know it works |
-| Plan | How: one per repository step, each with its own branch and request |
+| Plan | How: each covers one repository, with its steps, its own branch and its own request |
 | Environment | Production, and the test environments your project declares |
 
 You never need branch names, IDs or commands.
@@ -103,7 +103,7 @@ Where are we?
 1. **Intent.** The agent reads the project's knowledge and code, then writes the
    goal, how it will be checked, its assumptions, and numbered questions with a
    suggested answer each. Nothing starts until you approve it.
-2. **Plans.** One per repository step, in order where order matters and in
+2. **Plans.** Each covers one repository and lists its steps. They run in order where order matters and in
    parallel where it does not.
 3. **Work.** Each plan runs in its own working copy on its own branch. The agent
    runs the repository's checks and compares the result with each criterion.
@@ -135,7 +135,7 @@ knowledge/
 tasks/<member>/<slug>/  intent, plans, knowledge change, log, sources
 sources/              reference material for the whole workspace
 roles.yaml            optional settings for the agent roles
-extensions.yaml       optional extra steps before or after each stage
+extensions.yaml       optional extra work before or after each stage
 vault/                optional encrypted test secrets
 .cc/                  shipped files: skills, docs, launcher, installers, pin
 .local/               this machine only, ignored by Git

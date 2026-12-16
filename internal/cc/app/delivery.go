@@ -201,7 +201,7 @@ func planWaits(c *ctx, t *ws.Task, p *ws.Plan, env ws.Environment, cells map[str
 		return "an earlier plan landed in " + env.Name + " as a squash; run task replay --task " + t.Name.String() + " --plan " + p.Slug + " --env " + env.Name + " first, so this one lands on top of it"
 	}
 	if owed := planOutsideOwed(t, p, env.Name); len(owed) > 0 {
-		return "steps outside the code are owed: " + strings.Join(owed, ", ")
+		return "work outside the code is owed: " + strings.Join(owed, ", ")
 	}
 	if cell.State == where.Requested {
 		return "its request is open and waits to be merged"
@@ -405,8 +405,8 @@ func sameTips(ea where.EnvAnswer, tips map[string]string) bool {
 	return true
 }
 
-// planOutsideOwed lists a plan's steps outside the code not settled for env.
-// Production shows its own items again: a step settled for a test
+// planOutsideOwed lists a plan's work outside the code not settled for env.
+// Production shows its own items again: one settled for a test
 // environment is still owed in production.
 func planOutsideOwed(t *ws.Task, p *ws.Plan, env string) []string {
 	var owed []string
@@ -563,7 +563,13 @@ func requestBody(t *ws.Task, p *ws.Plan) string {
 		}
 		section("In order", strings.Join(lines, "\n"))
 	}
-	for _, h := range []string{"Changes", "Why", "Risks"} {
+	for _, h := range ws.StepsHeadings {
+		if s := mdSection(p.Body, h); s != "" {
+			section(ws.StepsHeadings[0], s)
+			break
+		}
+	}
+	for _, h := range []string{"Why", "Risks"} {
 		section(h, mdSection(p.Body, h))
 	}
 	section("Success criteria", mdSection(t.IntentBody, "Success criteria"))

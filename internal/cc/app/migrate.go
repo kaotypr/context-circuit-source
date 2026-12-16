@@ -914,7 +914,7 @@ func migratePlans(root string, cfg *ws.Config, plans []*v2Record) map[string][]b
 			repos = []string{""}
 		}
 		for _, repo := range repos {
-			pl := &ws.Plan{Unit: repo, Was: p.ID, Body: strings.TrimSpace(p.body) + "\n"}
+			pl := &ws.Plan{Unit: repo, Was: p.ID, Body: ws.RenameSteps(strings.TrimSpace(p.body)) + "\n"}
 			slug := p.slug
 			if len(repos) > 1 {
 				slug += "-" + repo
