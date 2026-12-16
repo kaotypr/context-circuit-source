@@ -833,6 +833,12 @@ func taskLand(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
+// live reports whether a production cell holds the change where people use it.
+// A merge that waits for its release does not.
+func live(c where.Cell) bool {
+	return where.Rank(c.State) >= where.Rank(where.Merged) && c.State != where.WaitRelease
+}
+
 func anyState(e where.EnvAnswer, s string) bool {
 	for _, c := range e.Cells {
 		if c.State == s {
@@ -1007,7 +1013,7 @@ func taskCancel(c *ctx, args []string) (*Result, error) {
 		// Last in, first out: a later plan may build on an earlier one.
 		for i := len(e.Cells) - 1; i >= 0; i-- {
 			cell := e.Cells[i]
-			if e.Env == ws.Production && where.Rank(cell.State) >= where.Rank(where.Merged) {
+			if e.Env == ws.Production && live(cell) {
 				return &Result{Lines: []string{fmt.Sprintf("%s is live in production, so it cannot be cancelled. It can be undone with a new task that reverts it.", t.Intent.Title)},
 					Next: &Next{Offer: "Create the undo task, going to the first test environment like any change?", Options: []Option{{Label: "Yes", Covers: "task undo"}, {Label: "No"}}}}, nil
 			}
@@ -1082,7 +1088,7 @@ func taskUndo(c *ctx, args []string) (*Result, error) {
 	}
 	a := c.reader().Task(t)
 	var commits []string
-	live := false
+	inProd := false
 	for _, e := range a.Envs {
 		if e.Env != ws.Production {
 			continue
@@ -1090,13 +1096,13 @@ func taskUndo(c *ctx, args []string) (*Result, error) {
 		for i := len(e.Cells) - 1; i >= 0; i-- { // last in, first out
 			cell := e.Cells[i]
 			if where.Rank(cell.State) >= where.Rank(where.Merged) {
-				live = true
+				inProd = inProd || live(cell)
 				commits = append(commits, cell.Unit+"@"+cell.Point)
 			}
 		}
 	}
-	if !live {
-		return nil, fmt.Errorf("%s is not in production; cancel it instead", t.Name)
+	if !inProd {
+		return nil, fmt.Errorf("%s is not live in production; cancel it instead", t.Name)
 	}
 	unlock, err := c.w.Lock()
 	if err != nil {
@@ -1144,11 +1150,15 @@ func endTask(c *ctx, args []string, kind string) (*Result, error) {
 		return nil, err
 	}
 	a := c.reader().Task(t)
-	inProd := false
+	inProd, waiting := false, false
 	for _, e := range a.Envs {
 		if e.Env == ws.Production && allAtLeast(e, where.Merged) {
-			inProd = true
+			waiting = anyState(e, where.WaitRelease)
+			inProd = !waiting
 		}
+	}
+	if waiting && !t.Cancelled() {
+		return nil, fmt.Errorf("%s is merged for production and waiting for its release; close it once it is live, or cancel it, which takes it out before the release", t.Name)
 	}
 	if kind == "closed" && !inProd && !t.Cancelled() {
 		return nil, errors.New("only a task live in production is closed; drop or cancel this one instead")

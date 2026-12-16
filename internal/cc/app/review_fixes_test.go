@@ -285,3 +285,46 @@ func TestNewerUnfinishedDeployKeepsTheEarlierSuccess(t *testing.T) {
 		t.Fatalf("retry succeeded: %+v", s)
 	}
 }
+
+// Merged into a production branch that ships by tag is not live: the task is
+// not closed, undone or dropped, and cancel takes it out.
+func TestWaitingForReleaseIsNotLive(t *testing.T) {
+	w := newWorld(t)
+	w.ok("env", "set", "production", "--release", "v*")
+	for _, name := range []string{"maya/w", "maya/x"} {
+		wt := w.readyTask(name, "shop", name+"/**")
+		w.commit(wt, name, name+"/a.txt", "a\n")
+		w.ok("task", "deliver", "--task", name, "--env", "production")
+		w.merge("cc/"+name+"--p1", "main", "merge")
+	}
+	if s := w.state("maya/w", "production", ""); s.State != "waiting for release" {
+		t.Fatalf("%+v", s)
+	}
+	for _, args := range [][]string{{"close"}, {"drop"}} {
+		if e := w.fail("task", args[0], "--task", "maya/w"); !strings.Contains(e, "waiting for its release") {
+			t.Fatalf("%s: %s", args[0], e)
+		}
+	}
+	if e := w.fail("task", "undo", "--task", "maya/w"); !strings.Contains(e, "not live in production") {
+		t.Fatalf("undo: %s", e)
+	}
+	if e := w.fail("task", "confirm", "--task", "maya/w", "--env", "production", "--text", "works, I saw it"); !strings.Contains(e, "not released") {
+		t.Fatalf("confirm: %s", e)
+	}
+	if out := w.ok("task", "cancel", "--task", "maya/x"); !strings.Contains(out, "open a revert of") || strings.Contains(out, "live in production") {
+		t.Fatalf("cancel: %s", out)
+	}
+	// The release ships it: the fold is due, then the task closes.
+	git(t, w.server, "tag", "v1")
+	git(t, w.server, "push", "--quiet", "origin", "v1")
+	git(t, w.repo, "fetch", "--quiet", "--tags", "origin")
+	w.tick(2 * time.Minute)
+	if out := w.ok("check"); !strings.Contains(out, "fold due") {
+		t.Fatalf("check: %s", out)
+	}
+	if e := w.fail("task", "close", "--task", "maya/w"); !strings.Contains(e, "fold is due") {
+		t.Fatalf("close: %s", e)
+	}
+	w.ok("task", "fold", "--task", "maya/w")
+	w.ok("task", "close", "--task", "maya/w")
+}
