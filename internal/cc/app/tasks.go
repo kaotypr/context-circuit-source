@@ -306,7 +306,7 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 		}
 		acc = append(acc, q.N)
 	}
-	if strings.Contains(t.IntentBody, "<!-- One or two sentences") && !strings.Contains(strings.SplitN(strings.SplitN(t.IntentBody, "## Goal", 2)[1]+"\n## ", "\n## ", 2)[0], ".") {
+	if strings.Contains(t.IntentBody, "## Goal") && mdSection(t.IntentBody, "Goal") == "" {
 		return nil, errors.New("intent.md still has the empty skeleton; write the goal first")
 	}
 	me, err := c.w.Active()

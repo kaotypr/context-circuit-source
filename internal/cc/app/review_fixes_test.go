@@ -452,3 +452,17 @@ func TestEnvCheckPrintsItsFindings(t *testing.T) {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 }
+
+// An intent whose goal is still the placeholder cannot be approved.
+func TestApproveRefusesAnEmptyGoal(t *testing.T) {
+	w := newWorld(t)
+	w.ok("task", "new", "--task", "maya/s", "--title", "S")
+	approve := []string{"task", "approve", "--task", "maya/s", "--text", "go ahead", "--proceed", "execute"}
+	if e := w.fail(approve...); !strings.Contains(e, "write the goal first") {
+		t.Fatalf("%s", e)
+	}
+	// The placeholder may stay beside a goal, with or without a full stop.
+	p := filepath.Join(w.ws, "tasks/maya/s/intent.md")
+	w.write("tasks/maya/s/intent.md", strings.Replace(readFile(t, p), "what the person gets. -->\n", "what the person gets. -->\n\nRefunds up to 5M go through\n", 1))
+	w.ok(approve...)
+}
