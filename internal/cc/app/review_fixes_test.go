@@ -639,3 +639,54 @@ func TestConflictingFoldNamesItsBranch(t *testing.T) {
 		t.Fatalf("left on %s", b)
 	}
 }
+
+// A fold on its review branch is not due again, on this machine or another,
+// and a second one is refused before it writes anything.
+func TestFoldWaitingForReviewIsNotDue(t *testing.T) {
+	const note = "knowledge/production/refunds.md"
+	refused := func(w *world, want string) {
+		t.Helper()
+		if out := w.ok("check"); strings.Contains(out, "fold due") || !strings.Contains(out, want) {
+			t.Fatalf("check:\n%s", out)
+		}
+		status := git(t, w.ws, "status", "--porcelain", "tasks", "knowledge")
+		for _, args := range [][]string{{"task", "fold", "--task", "maya/f", "--note", note}, {"task", "close", "--task", "maya/f"}} {
+			if e := w.fail(args...); !strings.Contains(e, want) {
+				t.Fatalf("%v: %s", args, e)
+			}
+		}
+		if got := git(t, w.ws, "status", "--porcelain", "tasks", "knowledge"); got != status {
+			t.Fatalf("the refusal changed files:\n%s", got)
+		}
+	}
+
+	w, hub := reviewedFoldWorld(t, "maya/f")
+	if out := w.ok("check"); !strings.Contains(out, "fold due") {
+		t.Fatalf("due before the fold:\n%s", out)
+	}
+	w.ok("task", "fold", "--task", "maya/f", "--note", note)
+	refused(w, "fold waiting for review")
+	// Merged and pulled, the task is folded and closes.
+	d := filepath.Join(t.TempDir(), "reviewer")
+	git(t, w.dir, "clone", "--quiet", hub, d)
+	git(t, d, "merge", "--quiet", "--no-ff", "-m", "merge the fold", "origin/cc-fold/maya/f")
+	git(t, d, "push", "--quiet", "origin", "main")
+	git(t, w.ws, "pull", "--quiet", "--ff-only", "origin", "main")
+	if out := w.ok("check"); strings.Contains(out, "fold due") || strings.Contains(out, "fold waiting") {
+		t.Fatalf("after the merge:\n%s", out)
+	}
+	w.ok("task", "close", "--task", "maya/f")
+
+	// Pushed from another machine, and never fetched here.
+	w, hub = reviewedFoldWorld(t, "maya/f")
+	pushFoldBranch(t, w, hub, "maya/f")
+	refused(w, "fold waiting for review")
+	// Turned down: with the branch gone, the fold is due again.
+	git(t, hub, "branch", "-D", "cc-fold/maya/f")
+	if out := w.ok("check"); !strings.Contains(out, "fold due") {
+		t.Fatalf("after the branch was deleted:\n%s", out)
+	}
+	// Committed here but never pushed.
+	git(t, w.ws, "branch", "cc-fold/maya/f")
+	refused(w, "fold not on origin")
+}

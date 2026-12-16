@@ -351,7 +351,11 @@ func check(c *ctx, args []string) (*Result, error) {
 			}
 		}
 		if foldDue(c, t, &a) {
-			findings = append(findings, Finding{Kind: "warn", Subject: subject, Text: "fold due: it is live in production and not yet folded", Settle: "the next session folds it"})
+			text, settle := foldWaiting(c, t)
+			if text == "" {
+				text, settle = "fold due: it is live in production and not yet folded", "the next session folds it"
+			}
+			findings = append(findings, Finding{Kind: "warn", Subject: subject, Text: text, Settle: settle})
 		}
 	}
 	for _, env := range c.w.Config.TestEnvs() {

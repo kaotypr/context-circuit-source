@@ -877,6 +877,33 @@ func foldDue(c *ctx, t *ws.Task, a *where.Answer) bool {
 	return false
 }
 
+func foldBranch(t *ws.Task) string { return "cc-fold/" + t.Name.String() }
+
+// foldWaiting says that a task's fold is already on its own branch, waiting
+// to be reviewed, and what settles it. Until that branch is merged, main
+// still reads as not folded. It returns "" when there is no such branch.
+func foldWaiting(c *ctx, t *ws.Task) (why, settle string) {
+	root, branch := c.w.Root, foldBranch(t)
+	if c.w.Config.ProductionKnowledge != "request" || !gitx.IsRepo(root) {
+		return "", ""
+	}
+	here := gitx.Resolve(root, "refs/heads/"+branch) != ""
+	pushed := gitx.Resolve(root, "refs/remotes/origin/"+branch) != ""
+	if !c.offline && gitx.HasOrigin(root) {
+		// Another machine may have pushed it, or its request was merged.
+		if out, err := gitx.Run(root, "ls-remote", "--heads", "origin", "refs/heads/"+branch); err == nil {
+			pushed = out != ""
+		}
+	}
+	switch {
+	case pushed:
+		return "fold waiting for review: it is on branch " + branch, "merge its workspace request, then pull; to fold again instead, delete that branch here and on origin"
+	case here:
+		return "fold not on origin: it is on branch " + branch + " on this machine only", "push that branch and open a workspace request, or pull if the request was merged; to fold again instead, delete the branch"
+	}
+	return "", ""
+}
+
 func taskFold(c *ctx, args []string) (*Result, error) {
 	fs := c.flags("task fold")
 	task := fs.String("task", "", "")
@@ -894,6 +921,9 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 	}
 	if !foldDue(c, t, nil) {
 		return nil, errors.New("the fold runs once the task, asked for production, is running there (or merged, where no deploy job exists)")
+	}
+	if why, settle := foldWaiting(c, t); why != "" {
+		return nil, fmt.Errorf("%s; %s", why, settle)
 	}
 	unlock, err := c.w.Lock()
 	if err != nil {
@@ -940,8 +970,8 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 	r := &Result{}
 	r.Say("Folded %s into the production notes in one commit; every difference copy is gone.", t.Name)
 	if c.w.Config.ProductionKnowledge == "request" {
-		r.Say("This workspace reviews folds: the fold goes on branch cc-fold/%s for a workspace request instead of main.", t.Name)
-		saveOnBranch(c, r, "cc-fold/"+t.Name.String(), "knowledge: fold "+t.Name.String(), paths)
+		r.Say("This workspace reviews folds: the fold goes on branch %s for a workspace request instead of main.", foldBranch(t))
+		saveOnBranch(c, r, foldBranch(t), "knowledge: fold "+t.Name.String(), paths)
 	} else {
 		save(c, r, "The fold", "knowledge: fold "+t.Name.String(), paths)
 	}
@@ -1233,6 +1263,9 @@ func endTask(c *ctx, args []string, kind string) (*Result, error) {
 		return nil, errors.New("a task in production cannot be dropped; undo it")
 	}
 	if kind == "closed" && foldDue(c, t, &a) {
+		if why, settle := foldWaiting(c, t); why != "" {
+			return nil, fmt.Errorf("%s; %s", why, settle)
+		}
 		return nil, errors.New("the knowledge fold is due first")
 	}
 	unlock, err := c.w.Lock()
