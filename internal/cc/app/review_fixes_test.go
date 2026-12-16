@@ -3,7 +3,9 @@ package app
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -689,4 +691,38 @@ func TestFoldWaitingForReviewIsNotDue(t *testing.T) {
 	// Committed here but never pushed.
 	git(t, w.ws, "branch", "cc-fold/maya/f")
 	refused(w, "fold not on origin")
+}
+
+// When Git cannot say whether a change was reverted, its state is unknown.
+func TestFailedRevertReadIsUnknown(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell script in place of git")
+	}
+	w := stagingWorld(t)
+	_, m := deliverToStaging(w, "maya/r", "services/api/limit.txt")
+	git(t, w.server, "revert", "--no-edit", "-m", "1", m)
+	git(t, w.server, "push", "--quiet", "origin", "staging")
+	if s := w.state("maya/r", "staging", ""); s.State != "reverted" {
+		t.Fatalf("%+v", s)
+	}
+	// A git that fails only when asked for reverts.
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\ncase \"$*\" in *'This reverts commit'*) echo 'fatal: cannot read' >&2; exit 128;; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if s := w.state("maya/r", "staging", ""); s.State != "unknown" || !strings.Contains(s.Evidence, "could not say whether it was reverted") {
+		t.Fatalf("%+v", s)
+	}
+	if out := w.ok("task", "where", "--task", "maya/r"); !strings.Contains(out, "fatal: cannot read") {
+		t.Fatalf("the reason is named:\n%s", out)
+	}
+	if e := w.fail("task", "confirm", "--task", "maya/r", "--env", "staging", "--text", "works, I saw the new limit"); !strings.Contains(e, "unknown in staging") {
+		t.Fatalf("%s", e)
+	}
 }

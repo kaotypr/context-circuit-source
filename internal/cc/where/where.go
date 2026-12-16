@@ -499,7 +499,14 @@ func (r *Reader) cell(t *ws.Task, p *ws.Plan, env string) Cell {
 			brought = append(brought, rq.Number)
 		}
 	}
-	if rv := gitx.RevertedBy(dir, point, envRef, brought...); rv != "" {
+	rv, err := gitx.RevertedBy(dir, point, envRef, brought...)
+	if err != nil {
+		// Not knowing is not the same as standing.
+		c.State, c.Evidence = Unknown, how+", but Git could not say whether it was reverted"
+		c.Missing = append(c.Missing, err.Error())
+		return c
+	}
+	if rv != "" {
 		c.State, c.Evidence = Reverted, fmt.Sprintf("commit %s on %s reverts it", short(rv), target.Branch)
 		return c
 	}

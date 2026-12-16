@@ -256,8 +256,9 @@ func mustRun(dir string, args ...string) string {
 
 // RevertedBy finds a commit on ref after sha whose message says it reverts
 // sha, or one of the GitLab merge requests that brought it, and which is not
-// itself reverted. It returns "" when sha still stands.
-func RevertedBy(dir, sha, ref string, requests ...int) string {
+// itself reverted. It returns "" when sha still stands, and an error when Git
+// could not say.
+func RevertedBy(dir, sha, ref string, requests ...int) (string, error) {
 	return revertedBy(dir, sha, []string{sha}, requests, ref, 0)
 }
 
@@ -268,16 +269,20 @@ var (
 	mergesRequest  = regexp.MustCompile(`(?m)^See merge request \S*!(\d+)\s*$`)
 )
 
-func revertedBy(dir, after string, shas []string, requests []int, ref string, depth int) string {
+func revertedBy(dir, after string, shas []string, requests []int, ref string, depth int) (string, error) {
 	if depth > 6 {
-		return ""
+		return "", nil
 	}
 	wanted := map[string]bool{}
 	for _, n := range requests {
 		wanted[strconv.Itoa(n)] = true
 	}
 	for _, sha := range shas {
-		if m := mergesRequest.FindStringSubmatch(mustRun(dir, "log", "-n1", "--format=%B", sha)); m != nil {
+		msg, err := Run(dir, "log", "-n1", "--format=%B", sha)
+		if err != nil {
+			return "", err
+		}
+		if m := mergesRequest.FindStringSubmatch(msg); m != nil {
 			wanted[m[1]] = true
 		}
 	}
@@ -290,7 +295,7 @@ func revertedBy(dir, after string, shas []string, requests []int, ref string, de
 	}
 	out, err := Run(dir, append(args, after+".."+ref)...)
 	if err != nil {
-		return ""
+		return "", err
 	}
 	reverts := func(msg string) bool {
 		for _, sha := range shas {
@@ -314,12 +319,16 @@ func revertedBy(dir, after string, shas []string, requests []int, ref string, de
 		if m := MergePoint(dir, parts[0], ref); m != parts[0] {
 			again = append(again, m)
 		}
-		if revertedBy(dir, parts[0], again, nil, ref, depth+1) != "" {
+		by, err := revertedBy(dir, parts[0], again, nil, ref, depth+1)
+		if err != nil {
+			return "", err
+		}
+		if by != "" {
 			continue
 		}
-		return parts[0]
+		return parts[0], nil
 	}
-	return ""
+	return "", nil
 }
 
 // TagsContaining lists tags matching a glob pattern that contain sha.
