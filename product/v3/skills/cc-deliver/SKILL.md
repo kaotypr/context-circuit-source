@@ -116,7 +116,11 @@ production note the task's knowledge.md names so it describes the new truth,
 then `task fold --task T --note knowledge/production/NOTE.md …`. It deletes
 every copy and stamps completed_at, once. Tell the person, per note, before
 and after in one line each. Then offer to close (`task close`), and later to
-archive.
+archive (`task archive`).
+
+After archiving, offer to clean: `clean --task T` lists the working copies and
+local branches it would remove from this machine, and what it keeps because
+work there is not online. Remove with `--confirm` only on a yes.
 
 ## Hard cases
 

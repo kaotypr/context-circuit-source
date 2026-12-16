@@ -22,6 +22,8 @@ gofmt -l .
 sh scripts/check-release.sh "$(mktemp -d)/out"
 ```
 
+To try a version before its version files are set, run `sh scripts/rehearse-release.sh 3.0.0-rc.1`. It runs the same checks as that version in a throwaway copy and publishes nothing. `VERSION` decides which template is built: 3.x from `product/v3/`, 2.x from `product/` and `template/`.
+
 `gofmt -l .` prints nothing when the Go files are formatted. The directory passed to `check-release.sh` must not exist yet. The script runs `go test ./...` and `go vet ./...`, then builds both products and runs the publication, version, and release-note checks.
 
 ### Cutting 2.5.1

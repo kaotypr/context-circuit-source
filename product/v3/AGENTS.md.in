@@ -111,10 +111,12 @@ Only three exist, each a person's yes recorded once:
 | Deliver | Each environment open or closed with the reason; the next test environment suggested | cc-deliver |
 | Check | Steps to try it at the try address; "does it work?" with no suggestion | cc-deliver |
 | Live | The fold runs by itself; a short before and after of each note | cc-deliver |
+| Finish | Close and archive; then an offer to clean this machine's working copies | cc-deliver |
 
 Write every reply with the `cc-writing` skill. Set up, join, connect
-repositories and declare environments with `cc-setup`. Extensions and roles:
-`cc-extend`.
+repositories, declare environments, borrow knowledge and move to a newer
+version with `cc-setup`. Extensions and roles: `cc-extend`. When a command
+prints an `extension hooks` line, run it at the point it names.
 
 ## One conversation, one task
 
@@ -159,7 +161,8 @@ A task's `knowledge.md` says what it changes: one section per production note
 (`## <note path>`), each line already a difference ("Refund limit: 5M
 (production: 2M)"), plus `## Added` and `## Removed`. After writing or revising
 it, run `task knowledge`. Only a fold after a production landing, or knowledge
-maintenance, writes production notes.
+maintenance, writes production notes. Borrowed knowledge is another team's:
+quote it as theirs, and never edit, commit or push in it.
 
 ## Hosts
 

@@ -14,6 +14,7 @@ status by hand.
 | `knowledge/<env>/` | one difference file per task there and not yet live |
 | `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ |
 | `.cc/` | shipped by the template: skills, docs, launcher, installers, CLI_VERSION |
+| `extensions.yaml`, `roles.yaml` | optional: extra steps around a stage, and the model each agent role uses |
 | `.local/` | this machine only: active member, checkouts, claims, forge cache |
 
 A task made with `task new --local` keeps its records on this machine: they
@@ -49,6 +50,20 @@ test recorded with `task evidence` for the same commits (shown as "confirmed
 (agent-checked, accepted by NAME)"). The Git host's branch
 protection is the hard stop; who may ask for production is
 `release_to_production`; a person always merges production.
+
+Each plan is worked on in its own working copy under `.worktrees/`, with the
+repository's installed dependencies and environment files carried over where the
+filesystem can clone them. `clean` removes a finished task's working copies and
+local branches after a preview, and keeps anything not committed or not online.
+
+An extension adds instructions or scripts before or after a stage, and may add
+agent roles and skills. It cannot change approval, outward actions or the ban on
+secrets, and its scripts run only after each member allows that exact version.
+Borrowed knowledge is another team's repository, read here and never written.
+
+`upgrade` moves the workspace to a newer version in one commit on its own
+branch. `.cc/MANIFEST` records the shipped files, so a file this workspace
+edited is kept and named, not overwritten.
 
 Test secrets (logins, tokens, 2FA seeds) are declared per test environment in
 `workspace.yaml` and stored in `vault/<env>.age`, encrypted with age to every
