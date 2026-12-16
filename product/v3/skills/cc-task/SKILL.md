@@ -1,0 +1,77 @@
+---
+name: cc-task
+description: Turn a request into a task: offer to write it up, write intent.md, review it with numbered questions and suggestions, and record approval with plan or plan and execute. Also lists open tasks and binds the conversation to one.
+---
+
+# Task
+
+## Arriving
+
+Run `task list --json`. Show the member's open tasks by title, newest first,
+each with its stage and what it waits on, and ask: continue one, or start
+something new, suggesting what their words match. Bind the conversation with
+`task claim --task T`. Every later call carries `--task T`.
+
+## Offering
+
+When the person asks for a change, first say what is true now (cc-ask), then
+offer once: "I can write this up as a task and share it with your team?"
+(suggested: yes). For a small, specific, one-place fix offer the direct path
+instead (cc-direct). Never write a task unasked.
+
+On yes: `task new --task <member>/<slug> --title "TITLE"`. The member is the
+active member; the slug is two to four words from the request. Add
+`--builds-on TASK` when it changes another task's unreleased work, or
+`--bound-to ENV` when it builds on code no task owns in that environment
+(after the person's recorded decision). Add `--local` when the person wants
+the task kept on this machine ("keep it local"): its records are never
+committed or shared, even with sharing on, until `task share --task T`.
+Status and the task list show it as kept local. Never block pushes another
+way.
+
+## Too big for one task
+
+One task is one result a person can check at once. When the request holds
+several, or would take weeks, say so before writing anything, and ask about
+scope first: who it is for, what the first release includes, what is out.
+Give these questions no suggested answer, so a bare "ok" cannot approve a
+guess. Then propose separate tasks in order, the smallest useful one first,
+and write only that one; link a later one with `--builds-on` when it needs
+unreleased code.
+
+## Writing intent.md
+
+Write the body below the front matter, in the member's language:
+
+- `## Goal`: one or two sentences, what the person gets.
+- `## Success criteria`: one line each, ending "(you check)" or "(I check)".
+- `## Assumptions`, `## Conflicts` (with knowledge or another open task).
+- `## Questions`: numbered, only questions whose answer changes what the
+  person gets, phrased as effect or cost. Under each: indented options as
+  `- option`, then `Suggested: option`. Every question has a suggestion;
+  `check` reports one without.
+
+## Reviewing
+
+Run `task show --task T --json` and present: the goal, the criteria with who
+checks each, and the questions. Its next block offers, in one turn:
+
+1. Confirm all suggestions, then plan and do it, saving the work to its own
+   branch online
+2. Confirm all suggestions, plan only
+3. Change something first
+
+The suggestion follows the member's `plan_review` (non-technical: plan and
+do), switched to plan only above the size limit. Say "Not delivered anywhere
+yet."
+
+On the person's answer: `task approve --task T --text "THEIR WORDS" --proceed
+execute|plan --accept-all` (or `--accept N` for the ones they took). A member
+who said no to sharing gets "approve and share with the team" inside the
+options; add `--share` when they pick it.
+
+If the person changes a detail later ("make it 15:30"), edit the intent, show
+it, and approve again: the CLI already treats the old approval as changed.
+If the goal itself changes, offer a new task and keep or drop the old one.
+
+Then continue with cc-work.

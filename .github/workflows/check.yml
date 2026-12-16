@@ -11,8 +11,13 @@ concurrency:
   cancel-in-progress: true
 # Where each job runs (a skipped job reports as skipped, which satisfies a
 # required check):
-#   Go tests, Filesystem clone tests: every pull request, and pushes to main and
-#     release branches. main and release/* require them.
+#   Go tests (Linux and macOS) and Filesystem clone tests (Linux): every pull
+#     request, and pushes to main and release branches.
+#   The same on Windows: only pull requests into release branches and pushes to
+#     them, because Windows runs take the longest. They are jobs of their own,
+#     not matrix entries, so that on a pull request into main they report as
+#     skipped; a check that never reports would block the merge. main and
+#     release/* require all of them.
 #   Release build: pull requests into release branches, and pushes to main and
 #     release branches. It builds and checks what a release-prep merge would
 #     publish. The Change files check is its own workflow.
@@ -22,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,22 +54,30 @@ jobs:
           fi
       - run: go test ./...
       - run: go vet ./...
+  native-windows:
+    name: Go tests (windows-latest)
+    if: startsWith(github.base_ref, 'release/') || startsWith(github.ref, 'refs/heads/release/')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # as in Go tests above
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go vet ./...
   native-clone:
-    name: Filesystem clone tests
+    name: Filesystem clone tests (ubuntu-latest)
     # The runners' default ext4 and NTFS volumes cannot clone, so the native
     # clone code only runs on a volume mounted for it here.
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
       - name: Mount an XFS volume with reflink
-        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y xfsprogs
@@ -74,8 +87,17 @@ jobs:
           sudo mount -o loop "$RUNNER_TEMP/cow.img" /mnt/cow
           sudo chown "$USER" /mnt/cow
           echo "CC_COW_NATIVE_DIR=/mnt/cow" >> "$GITHUB_ENV"
+      - run: go test ./internal/cow -run NativeClone -count=1 -v
+  native-clone-windows:
+    name: Filesystem clone tests (windows-latest)
+    if: startsWith(github.base_ref, 'release/') || startsWith(github.ref, 'refs/heads/release/')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
       - name: Mount a ReFS volume on a VHDX
-        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $script = Join-Path $env:RUNNER_TEMP 'cow.diskpart'
