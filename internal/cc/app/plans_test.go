@@ -151,7 +151,10 @@ func TestPlansDeliverInOrderAcrossRepositories(t *testing.T) {
 					git(t, w.server, "fetch", "--quiet", "origin")
 					git(t, w.server, "checkout", "--quiet", "-B", env, "origin/"+env)
 					git(t, w.server, "merge", "--quiet", "--squash", "origin/"+branch)
-					git(t, w.server, "commit", "--quiet", "-m", plan+"\n\nTask: "+task+"\nPlan: "+plan)
+					// The title carries the request number, as a forge's does. With
+					// the branch commit's own message, a squash made in the same
+					// second would be that very commit.
+					git(t, w.server, "commit", "--quiet", "-m", plan+" (#1)\n\nTask: "+task+"\nPlan: "+plan)
 					git(t, w.server, "push", "--quiet", "origin", env)
 				}
 				w.fetchRepo()
