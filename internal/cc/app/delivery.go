@@ -1042,6 +1042,8 @@ func saveOnBranch(c *ctx, r *Result, branch, msg string, paths []string) {
 	switch {
 	case res.Err != nil:
 		r.Say("Committed on branch %s, but not pushed: %v.", branch, res.Err)
+	case res.Conflict != "":
+		r.Say("Not pushed: branch %s was already pushed from another machine with different changes. This work is kept on branch %s; compare the two and add what is missing to %s.", branch, res.Conflict, branch)
 	case res.Pushed:
 		r.Say("Pushed branch %s; open a workspace request from it.", branch)
 	case res.Committed:

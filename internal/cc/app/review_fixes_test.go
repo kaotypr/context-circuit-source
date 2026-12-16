@@ -599,3 +599,43 @@ func TestGitHubUnresolvedComments(t *testing.T) {
 		t.Fatalf("%s", out)
 	}
 }
+
+// reviewedFoldWorld has a live task whose fold goes to a workspace request.
+func reviewedFoldWorld(t *testing.T, task string) (*world, string) {
+	t.Helper()
+	w, hub := sharedWorld(t)
+	w.write("workspace.yaml", readFile(t, filepath.Join(w.ws, "workspace.yaml"))+"\nproduction_knowledge: request\n")
+	w.write("knowledge/production/refunds.md", "---\ntitle: Refunds\n---\nThe refund limit is 5M.\n")
+	commitAndPush(t, w)
+	liveTask(w, task)
+	return w, hub
+}
+
+// pushFoldBranch pushes another machine's fold of the task to the hub.
+func pushFoldBranch(t *testing.T, w *world, hub, task string) {
+	t.Helper()
+	d := filepath.Join(t.TempDir(), "other")
+	git(t, w.dir, "clone", "--quiet", hub, d)
+	git(t, d, "switch", "--quiet", "-c", "cc-fold/"+task)
+	writeFile(t, filepath.Join(d, "tasks", task, "log.md"), "folded elsewhere\n")
+	git(t, d, "commit", "--quiet", "-am", "fold")
+	git(t, d, "push", "--quiet", "origin", "cc-fold/"+task)
+}
+
+// A fold that meets a different one on the same branch names where it is kept.
+func TestConflictingFoldNamesItsBranch(t *testing.T) {
+	w, hub := reviewedFoldWorld(t, "maya/f")
+	pushFoldBranch(t, w, hub, "maya/f")
+	// Offline reads do not ask origin first, so the save meets the branch.
+	out := w.ok("task", "fold", "--offline", "--task", "maya/f", "--note", "knowledge/production/refunds.md")
+	kept := git(t, w.ws, "branch", "--list", "--format=%(refname:short)", "cc-unsaved/*")
+	if kept == "" || !strings.Contains(out, kept) || !strings.Contains(out, "already pushed from another machine") || strings.Contains(out, "no origin") {
+		t.Fatalf("kept on %q:\n%s", kept, out)
+	}
+	if got := git(t, w.ws, "show", kept+":knowledge/production/refunds.md"); !strings.Contains(got, "confirmed:") {
+		t.Fatalf("the kept branch lacks the fold:\n%s", got)
+	}
+	if b := git(t, w.ws, "branch", "--show-current"); b != "main" {
+		t.Fatalf("left on %s", b)
+	}
+}
