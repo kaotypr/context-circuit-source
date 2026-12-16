@@ -382,6 +382,7 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 	fetched := map[string]bool{}
 	var prepared []Prepared
 	var held []Held
+	var reuse [][2]string
 	for _, p := range t.Plans {
 		if *only != "" && p.Slug != *only {
 			continue
@@ -436,9 +437,13 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 		if startRef == "" {
 			return nil, fmt.Errorf("%s has no branch %s to start from", repo, startBranch)
 		}
+		fresh := gitx.WorktreeOf(dir, branch) == ""
 		wt, err := ensureWorktree(dir, c.w.Path(".worktrees", t.Name.Member, t.Name.Slug, repo+"--"+p.Slug), branch, startRef)
 		if err != nil {
 			return nil, err
+		}
+		if fresh {
+			reuse = append(reuse, [2]string{dir, wt})
 		}
 		prepared = append(prepared, Prepared{Plan: p.Slug, Unit: p.Unit, Repo: dir, Branch: branch, Start: startBranch, Worktree: wt, Round: round[p.Slug]})
 	}
@@ -461,6 +466,9 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 	r.Say("Started. %s", shape(w))
 	for _, p := range prepared {
 		r.Say("  %s: branch %s from %s, working copy %s", p.Plan, p.Branch, p.Start, rel(c, p.Worktree))
+	}
+	for _, pair := range reuse {
+		reuseRuntime(c, r, pair[0], pair[1], "auto")
 	}
 	for _, h := range held {
 		r.Say("  %s is not started: %s.", h.Plan, h.Why)

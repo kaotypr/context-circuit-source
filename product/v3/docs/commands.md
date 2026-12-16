@@ -10,6 +10,17 @@ agent configure --host claude-code|codex|cursor --role ROLE --model MODEL --effo
 agent setup [--host HOST]    write the role definitions and extension skills this machine's hosts read; never over a file someone edited
 agent dispatch --host HOST --role explorer|planner|worker|reviewer|x-EXTENSION-ROLE [--task TASK [--plan PLAN]] [--text ASSIGNMENT] [--path DIR] [--shared] [--review-requested] [--override NAME --round N] write the whole brief for one subagent: its working copy, the plan and intent, what it may change, and what it returns
 
+borrow add --id ID --url URL [--branch B] [--index FILE] read another team's knowledge repository here: record it for everyone and clone it on this machine, read-only
+borrow clone --id ID         clone a borrowed repository this machine does not have yet
+borrow list                  borrowed repositories, and whether this machine has each
+borrow remove --id ID        stop borrowing; the checkout stays on disk
+
+worktree list [--task TASK]  every working copy on this machine: its task and plan, uncommitted files, and commits not online yet
+worktree prepare --task TASK --plan PLAN [--copy-mode auto|off] make a started plan's working copy again, or on another machine; its branch is never reset
+worktree repair              reconnect working copies after the workspace or a repository was moved
+
+clean [--task TASK] [--confirm] preview, then remove finished tasks' working copies and local branches whose work is safe online, and stale difference copies
+
 task deliver --task TASK --env ENV record the person's choice of environment and list the requests that can open now, one per plan in order; run again as plans arrive
 task replay --task TASK --plan PLAN --env ENV after an earlier plan in the same repository landed as a squash: put this plan's commits on top of it, on its --to-ENV branch
 task confirm --task TASK --env ENV --text WHAT-THEY-SAW [--accept-evidence] [--criterion C ...] record "it works" for these exact commits, from what the person saw or their acceptance of the agent's test; a bare ok is refused

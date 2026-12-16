@@ -437,3 +437,10 @@ func (s *Store) readInventory(path string, old *agentInventory) error {
 	}
 	return err
 }
+
+// CheckRemote refuses a clone URL Git should not be given: one with a password
+// in it, or one it would read as an option or a helper.
+func CheckRemote(url string) error { return checkRemote(url) }
+
+// BorrowedIndex is the file that maps a borrowed repository, or "".
+func BorrowedIndex(root string) string { return detectKnowledgeIndex(root) }

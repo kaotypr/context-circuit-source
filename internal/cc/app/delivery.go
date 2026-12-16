@@ -1307,7 +1307,7 @@ func endTask(c *ctx, args []string, kind string) (*Result, error) {
 	r := &Result{}
 	r.Say("%s is %s.", t.Intent.Title, kind)
 	saveTask(c, r, t, "task: "+kind+" "+t.Name.String(), paths[1:]...)
-	r.Next = &Next{Offer: "Archive it and clean its working copies?", Options: []Option{{Label: "Yes", Covers: "task archive"}, {Label: "Not now"}}}
+	r.Next = &Next{Offer: "Archive it and clean its working copies?", Options: []Option{{Label: "Yes", Covers: "task archive, then clean --task " + t.Name.String() + ", which shows what it would remove first"}, {Label: "Not now"}}}
 	return r, nil
 }
 
