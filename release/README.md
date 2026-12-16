@@ -39,14 +39,14 @@ Set both rows to release both products. Set one row to release that product only
 
 [Check](../.github/workflows/check.yml) runs on every pull request, and on pushes to `main` and `release/**`. A job that does not apply is skipped, and a skipped job counts as passed.
 
-| Pull request into | Go tests and Filesystem clone tests | Release build | Change files |
-| --- | --- | --- | --- |
-| `main` | run | skipped | runs |
-| `release/X.Y` | run | runs | runs |
+| Pull request into | Go tests and Filesystem clone tests | The same on Windows | Release build | Change files |
+| --- | --- | --- | --- | --- |
+| `main` | run | skipped | skipped | runs |
+| `release/X.Y` | run | run | runs | runs |
 
-A push to `main` or `release/**` runs the tests and Release build. A newer push to a pull request cancels the older run. [Change files](../.github/workflows/change-files.yml) is its own workflow, so editing a pull request's description re-runs it without cancelling the tests. It is skipped for Dependabot.
+A push to `main` or `release/**` runs the tests and Release build, with the Windows tests on `release/**` only. A newer push to a pull request cancels the older run. [Change files](../.github/workflows/change-files.yml) is its own workflow, so editing a pull request's description re-runs it without cancelling the tests. It is skipped for Dependabot.
 
-`main` and `release/*` are protected branches. A pull request is required, and six checks are required to merge: Go tests on Ubuntu, macOS and Windows, Filesystem clone tests on Ubuntu and Windows, and Change files. Force-pushes and deletion are blocked, and the repository administrator can bypass the rules.
+`main` and `release/*` are protected branches. A pull request is required, and six checks are required to merge: Go tests on Ubuntu, macOS and Windows, Filesystem clone tests on Ubuntu and Windows, and Change files. On a pull request into `main` the two Windows checks are skipped, which satisfies the requirement; they run for release branches. Force-pushes and deletion are blocked, and the repository administrator can bypass the rules.
 
 ## Branches
 

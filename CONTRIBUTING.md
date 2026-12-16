@@ -133,9 +133,10 @@ directory must not exist yet; the script never overwrites one.
 
 Cross-compilation proves a binary builds for another platform, not that it
 behaves there. For every pull request, CI runs `go test` and `go vet` natively
-on Linux, macOS and Windows, `gofmt -l .` on Linux, the filesystem clone tests on
-Linux and Windows, and the Change files check. These must pass before it merges.
-`check-release.sh` runs on Linux for a pull request into a release branch.
+on Linux and macOS, `gofmt -l .` and the filesystem clone tests on Linux, and the
+Change files check. These must pass before it merges. A pull request into a
+release branch also runs the Go tests and the filesystem clone tests on Windows,
+and `check-release.sh` on Linux; on one into `main` the Windows checks are skipped.
 [release/README.md](release/README.md) lists which checks run where.
 
 Tests use temporary directories and disposable Git repositories. The release
@@ -143,7 +144,8 @@ check builds and exercises a native binary, verifies the embedded seed
 inventory, and cross-compiles the supported binary targets. It also tests
 publication guards and commit/tag behavior in disposable fixtures. An optional
 new output directory retains the checked release assets. CI runs native tests,
-including installer upgrade/rollback fixtures, on Linux, macOS, and Windows.
+including installer upgrade/rollback fixtures, on Linux and macOS, and on Windows
+for release branches.
 Cross-compilation alone is not proof of behavior on another operating system.
 The runners' default volumes cannot clone, so the native-clone job mounts an XFS
 reflink volume on Linux and a ReFS VHDX on Windows and runs
@@ -164,7 +166,7 @@ Where this block has been checked:
 | --- | --- |
 | macOS | both commands run and pass |
 | Linux | `gofmt -l .` and `go test ./...` run in CI; `check-release.sh` runs in CI on pull requests into release branches and on pushes to `main` |
-| Windows | `go test ./...` and `go vet ./...` run in CI; every script under Git Bash or WSL, and the symlink setting above, untested |
+| Windows | `go test ./...` and `go vet ./...` run in CI on pull requests into release branches and on pushes to them; every script under Git Bash or WSL, and the symlink setting above, untested |
 
 Which scripts are yours to run:
 
