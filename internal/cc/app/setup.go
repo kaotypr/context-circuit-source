@@ -133,6 +133,36 @@ func gitignore() string {
 	return string(files[".gitignore"])
 }
 
+// untrackedInitFiles are the files init wrote that Git does not have yet, so
+// the first save shares the new workspace whole. A file someone already
+// committed, and maybe edited, is left to them.
+func untrackedInitFiles(c *ctx) []string {
+	if !gitx.IsRepo(c.w.Root) {
+		return nil
+	}
+	out, err := gitx.Run(c.w.Root, "ls-files", "--others", "--exclude-standard")
+	if err != nil {
+		return nil
+	}
+	wrote := map[string]bool{"workspace.yaml": true}
+	for p := range seedFiles() {
+		wrote[p] = true
+	}
+	if tmpl, err := assets.V3Files(c.Version); err == nil {
+		for p := range tmpl {
+			wrote[p] = true
+		}
+	}
+	var paths []string
+	for _, p := range strings.Split(out, "\n") {
+		if p = strings.TrimSpace(p); p != "" && wrote[p] {
+			paths = append(paths, p)
+		}
+	}
+	sort.Strings(paths)
+	return paths
+}
+
 // seedFiles are the files every new workspace gets beside the template's.
 func seedFiles() map[string]string {
 	return map[string]string{
@@ -332,7 +362,7 @@ func memberShare(c *ctx, args []string) (*Result, error) {
 	r := &Result{}
 	if v {
 		r.Say("Noted: your tasks, and any setting or note you ask to change, are shared with the team as you go.")
-		save(c, r, "Your member file", "member: "+m.ID+" shares as they go", []string{"members/" + m.ID + ".yaml"})
+		save(c, r, "Your member file", "member: "+m.ID+" shares as they go", append([]string{"members/" + m.ID + ".yaml"}, untrackedInitFiles(c)...))
 	} else {
 		r.Say("Noted: nothing is shared until you say so. Each approval will offer \"approve and share with the team\".")
 	}

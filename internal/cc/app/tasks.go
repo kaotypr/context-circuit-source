@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -40,11 +41,31 @@ func (c *ctx) loadTask(name string) (*ws.Task, error) {
 	if name == "" {
 		return nil, usage("--task is required: every call in a conversation carries its task")
 	}
-	n, err := ws.ParseTaskName(name)
+	n, err := c.taskName(name)
 	if err != nil {
 		return nil, err
 	}
 	return c.w.LoadTask(n)
+}
+
+// taskName reads a task's member/slug, or a 2.6 ID a migrated task keeps as an
+// alias (i100, p1000), since people go on calling their work by it.
+func (c *ctx) taskName(name string) (ws.TaskName, error) {
+	n, err := ws.ParseTaskName(name)
+	if err == nil || strings.Contains(name, "/") {
+		return n, err
+	}
+	names, lerr := c.w.ListTasks(true)
+	if lerr != nil {
+		return n, err
+	}
+	for _, cand := range names {
+		t, terr := c.w.LoadTask(cand)
+		if terr == nil && slices.Contains(t.Intent.Aliases, name) {
+			return cand, nil
+		}
+	}
+	return n, err
 }
 
 // writable checks that this conversation may write the task's records.
@@ -91,7 +112,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 		return nil, fmt.Errorf("%s exists in the archive; choose another slug", n)
 	}
 	if *builds != "" {
-		bn, err := ws.ParseTaskName(*builds)
+		bn, err := c.taskName(*builds)
 		if err != nil {
 			return nil, err
 		}
@@ -796,8 +817,15 @@ func taskList(c *ctx, args []string) (*Result, error) {
 		}
 		r.Say("%s", line)
 	}
-	if len(rows) > 0 {
-		r.Next = &Next{Offer: "Continue with one of these, or start something new?", Options: []Option{{Label: "Continue " + rows[0].Title}, {Label: "Start something new"}}}
+	open := -1
+	for i, x := range rows {
+		if x.Stage != "closed" && x.Stage != "cancelled" {
+			open = i
+			break
+		}
+	}
+	if open >= 0 {
+		r.Next = &Next{Offer: "Continue with one of these, or start something new?", Options: []Option{{Label: "Continue " + rows[open].Title}, {Label: "Start something new"}}}
 	}
 	return r, nil
 }
@@ -978,7 +1006,7 @@ func taskClaim(c *ctx, args []string) (*Result, error) {
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
-	n, err := ws.ParseTaskName(*task)
+	n, err := c.taskName(*task)
 	if err != nil {
 		return nil, err
 	}

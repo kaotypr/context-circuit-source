@@ -496,7 +496,7 @@ func ffBranch(dir, branch string, fetch bool) error {
 		return fmt.Errorf("%s has local commits the shared branch lacks; left as it is", branch)
 	}
 	if gitx.CurrentBranch(dir) == branch {
-		if !gitx.Clean(dir) {
+		if !gitx.CleanTracked(dir) {
 			return fmt.Errorf("%s is checked out with uncommitted changes; left as it is", branch)
 		}
 		_, err := gitx.Run(dir, "merge", "--quiet", "--ff-only", remote)

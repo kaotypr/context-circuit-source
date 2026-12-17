@@ -224,12 +224,38 @@ func agentDispatch(c *ctx, args []string) (*Result, error) {
 	if a.Directory, err = dispatchDirectory(c, *path, p, a.Copies); err != nil {
 		return nil, err
 	}
+	// Gemini CLI has no role definitions to write: the brief is the same, and
+	// the agent hands it to a plain subagent.
+	gemini := a.Host == "gemini"
+	if gemini {
+		a.Host = "claude-code"
+	}
 	d, err := s.DispatchTask(a)
 	if err != nil {
 		return nil, err
 	}
+	if gemini {
+		d.Host, d.AgentType, d.Setting = "gemini", "", workspace.AgentSetting{Model: "inherit", Effort: "inherit"}
+		d.DefinitionPath, d.DefinitionInstalled, d.SetupRequired = "", false, ""
+	}
 	r := &Result{Data: d}
-	r.Say("Start %s on %s with the brief below, word for word, in %s.", d.AgentType, d.Host, rel(c, a.Directory))
+	if gemini {
+		where := rel(c, a.Directory)
+		if where == "." {
+			where = "the workspace root"
+		}
+		r.Say("Gemini has no role definitions: start a plain subagent with the brief below, word for word, in %s.", where)
+		if d.Report != "" {
+			r.Say("%s", d.Report)
+		}
+		r.Say("%s", d.Prompt)
+		return r, nil
+	}
+	where := rel(c, a.Directory)
+	if where == "." {
+		where = "the workspace root"
+	}
+	r.Say("Start %s on %s with the brief below, word for word, in %s.", d.AgentType, d.Host, where)
 	if d.SetupRequired != "" {
 		r.Say("Its definition is not on this machine yet: run %s first.", d.SetupRequired)
 	}

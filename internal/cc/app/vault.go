@@ -74,6 +74,24 @@ func waiting(c *ctx, env string) []string {
 	return out
 }
 
+// freshMembers brings the workspace up to the team's before keys are read, so
+// a rekey reaches the member who just added one. A workspace that cannot be
+// brought up to date is refused rather than encrypted to an old list.
+func freshMembers(c *ctx) error {
+	root := c.w.Root
+	if c.offline || !gitx.IsRepo(root) || !gitx.HasOrigin(root) {
+		return nil
+	}
+	branch := gitx.CurrentBranch(root)
+	if branch == "" {
+		return nil
+	}
+	if err := ffBranch(root, branch, true); err != nil {
+		return fmt.Errorf("the member list may be out of date, so nothing was re-encrypted: %v. Run sync, settle what it reports, and rekey again", err)
+	}
+	return nil
+}
+
 // vaultPaths are what a change to an environment's vault saves.
 func vaultPaths(env string) []string { return []string{vaultRel(env), keysRel(env)} }
 
@@ -710,6 +728,9 @@ func vaultRekey(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	defer unlock()
+	if err := freshMembers(c); err != nil {
+		return nil, err
+	}
 	keys, err := recipients(c)
 	if err != nil {
 		return nil, err

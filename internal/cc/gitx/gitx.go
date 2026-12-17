@@ -399,6 +399,14 @@ func Clean(dir string) bool {
 	return err == nil && out == ""
 }
 
+// CleanTracked reports a checkout with no uncommitted change to a tracked
+// file. Untracked files are left out: a fast-forward never touches them, and
+// Git refuses one that would overwrite them.
+func CleanTracked(dir string) bool {
+	out, err := Run(dir, "status", "--porcelain", "--untracked-files=no")
+	return err == nil && out == ""
+}
+
 // CurrentBranch returns the checked-out branch name or "".
 func CurrentBranch(dir string) string {
 	out, _ := Run(dir, "symbolic-ref", "--quiet", "--short", "HEAD")
