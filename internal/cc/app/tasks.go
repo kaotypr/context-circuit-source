@@ -879,6 +879,9 @@ func status(c *ctx, args []string) (*Result, error) {
 	for _, x := range team {
 		r.Say("  %s (%s): %s; touches %s", x.Task, x.Who, x.Stage, strings.Join(x.Touches, ", "))
 	}
+	if line := vaultWaitLine(c); line != "" {
+		r.Say("%s", line)
+	}
 	return r, nil
 }
 

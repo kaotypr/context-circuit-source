@@ -32,7 +32,7 @@ var (
 type noWindowError struct{ why string }
 
 func (e *noWindowError) Error() string {
-	return "no window can open here: " + e.why + "; the member runs the same command without --window in their own terminal"
+	return "no password window can open here: " + e.why + ". The value has to be typed on the member's own computer with a desktop: offer to store it there, with this workspace open; until then check lists it as missing. Never take it in the chat"
 }
 
 // macWindow takes its texts as arguments, so nothing a workspace file says is

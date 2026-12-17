@@ -133,7 +133,7 @@ func TestWindowCommands(t *testing.T) {
 	// Over SSH the window would open on a computer nobody is looking at.
 	env["SSH_CONNECTION"] = "x"
 	for _, goos := range []string{"darwin", "windows", "linux"} {
-		if _, _, _, err := windowCommand(goos, get, only("zenity"), a); !errors.As(err, &no) || !strings.Contains(err.Error(), "own terminal") {
+		if _, _, _, err := windowCommand(goos, get, only("zenity"), a); !errors.As(err, &no) || !strings.Contains(err.Error(), "own computer") || strings.Contains(err.Error(), "terminal") {
 			t.Fatalf("%s: %v", goos, err)
 		}
 	}
@@ -191,5 +191,33 @@ func TestWindowScriptsParse(t *testing.T) {
 		}
 	default:
 		t.Skip("this system runs no script for it")
+	}
+}
+
+// A member never runs a command: what the CLI says about the vault is for the
+// agent to act on, and never sends a person to a terminal.
+func TestVaultTalksToTheAgent(t *testing.T) {
+	w := newWorld(t)
+	t.Setenv("CC_VAULT_IDENTITY", filepath.Join(w.dir, "maya.key"))
+	w.ok("env", "add", "staging", "--branch", "staging")
+	w.ok("vault", "declare", "staging", "admin", "--kind", "token", "--for", "the staging API")
+	out := w.ok("join", "maya") + w.ok("check")
+	has(t, out, "offer to make one (vault key", "vault set staging admin --window")
+	w.ok("vault", "key")
+	hasNot(t, w.ok("join", "maya"), "vault key")
+	if out, code := w.windowed(func(Ask) (string, error) { return "tok-1234567", nil }, "vault", "set", "staging", "admin", "--window"); code != 0 {
+		t.Fatal(out)
+	}
+	t.Setenv("CC_VAULT_IDENTITY", filepath.Join(w.dir, "other.key"))
+	out = w.fail("vault", "run", "--env", "staging", "--", "true") + w.ok("vault", "key", "--replace")
+	has(t, out, "lets them in", "lets you in")
+	for _, s := range []string{"own terminal", "ask a teammate who can open it to run", "Ask a teammate who can to run"} {
+		hasNot(t, out, s)
+	}
+}
+
+func TestVaultSavesItsKeysWithIt(t *testing.T) {
+	if got := strings.Join(vaultPaths("staging"), " "); got != "vault/staging.age vault/staging.keys" {
+		t.Fatal(got)
 	}
 }

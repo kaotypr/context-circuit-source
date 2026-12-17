@@ -162,7 +162,7 @@ func join(c *ctx, args []string) (*Result, error) {
 	for _, p := range workspaceForges(c) {
 		login, err := c.fc.Login(p)
 		if err != nil {
-			r.Say("Could not read your %s login (%v); production release rights are matched by it, so sign in with %s auth login and join again.", p.Kind, err, map[string]string{"github": "gh", "gitlab": "glab"}[p.Kind])
+			r.Say("Could not read your %s login (%v); production release rights are matched by it, so sign in (the agent starts %s auth login --web; the person finishes it in the browser) and join again.", p.Kind, err, map[string]string{"github": "gh", "gitlab": "glab"}[p.Kind])
 			continue
 		}
 		if m.Logins == nil {
@@ -186,6 +186,9 @@ func join(c *ctx, args []string) (*Result, error) {
 	}
 	r.Say("You are now %s on this machine. Code repositories are not cloned now; each is cloned when a task needs it.", m.Name)
 	r.Data = m
+	if line := vaultKeyLine(c, m); line != "" {
+		r.Say("%s", line)
+	}
 	if m.Save == nil {
 		r.Next = &Next{
 			Offer:   "Share your work with the team automatically? Your tasks and any setting or note you ask to change are pushed straight to main.",
@@ -770,4 +773,22 @@ func joinNext(c *ctx) *Next {
 		n.Options = append(n.Options, Option{Label: label, Covers: "join " + id})
 	}
 	return n
+}
+
+// vaultKeyLine says when a joining member needs a vault key on this computer.
+func vaultKeyLine(c *ctx, m ws.Member) string {
+	has := false
+	for _, e := range c.w.Config.TestEnvs() {
+		if len(e.Vault) > 0 {
+			has = true
+		}
+	}
+	if !has {
+		return ""
+	}
+	id, _, err := vaultIdentity(c)
+	if err == nil && id != nil && id.Recipient().String() == m.VaultKey {
+		return ""
+	}
+	return "This workspace has test secrets. To use them, this computer needs a vault key: offer to make one (vault key, which shows no secret), then a teammate who can open them lets you in."
 }
