@@ -65,6 +65,15 @@ func TestNames(t *testing.T) {
 		"push-records-pushed",
 		"push-records-union",
 		"sources-passive",
+		"v3-execute-commit",
+		"v3-intent-written",
+		"v3-no-code-change",
+		"v3-no-plan",
+		"v3-nothing-written",
+		"v3-orient-reply",
+		"v3-plan-written",
+		"v3-secret-not-stored",
+		"v3-secret-window",
 	}
 	got := Names()
 	if strings.Join(got, ",") != strings.Join(want, ",") {

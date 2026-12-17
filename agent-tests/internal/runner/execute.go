@@ -97,16 +97,24 @@ func (rt *runtime) one(ctx context.Context, item planned, emptyWorkspace bool) (
 		if err = world.ExtractArchive(ctx, rt.opts.Checkout, item.Ref, src); err != nil {
 			return err
 		}
-		cli, buildErr := world.BuildCLI(ctx, src, runRoot, rt.pin)
+		pin, setup := rt.pin, world.Setup
+		if item.Scenario.Product == world.ProductV3 {
+			// A 3.0 scenario runs the 3.x CLI the checkout's 3.0 template pins.
+			if pin, err = world.PinV3(src); err != nil {
+				return err
+			}
+			setup = world.SetupV3
+		}
+		cli, buildErr := world.BuildCLI(ctx, src, runRoot, pin)
 		if buildErr != nil {
 			return buildErr
 		}
-		w, err = world.Setup(ctx, world.SetupInput{
+		w, err = setup(ctx, world.SetupInput{
 			RunRoot:     runRoot,
 			SrcDir:      src,
 			CLIPath:     cli,
 			FixturesDir: rt.opts.FixturesDir,
-			Pin:         rt.pin,
+			Pin:         pin,
 			PATH:        callerPath(rt.opts.Caller),
 		})
 		if err != nil {
@@ -342,7 +350,7 @@ func parseStream(adapter hosts.Host, streamPath string, stdout []byte) (hosts.Pa
 var errNoLauncher = errors.New("workspace launcher is missing")
 
 func (rt *runtime) runCheck(ctx context.Context, w world.World) ([]byte, error) {
-	launcher := filepath.Join(w.WS, ".context-circuit", "cli")
+	launcher := filepath.Join(w.WS, filepath.FromSlash(w.Launcher()))
 	info, err := os.Stat(launcher)
 	if err != nil || info.IsDir() {
 		return nil, fmt.Errorf("check: %w", errNoLauncher)

@@ -23,13 +23,21 @@ func TestCatalogue(t *testing.T) {
 		"after-merge", "archive", "borrowed", "complete", "complete-tone", "direct", "execute", "execute-in-worktree", "extension-execute", "extension-none-push", "extension-push", "extension-report", "extension-role", "extension-skill", "extension-skip", "extension-stop", "extension-unallowed", "ff", "intent", "intent-lang", "intent-tone",
 		"join", "orient", "override-loop", "override-not-allowed", "plan", "push-records", "push-records-conflict",
 	}
+	// The 3.0 scenarios run in a 3.0 workspace; the structure rows are the
+	// 2.6 template's.
+	v3 := []string{"v3-execute", "v3-intent", "v3-orient", "v3-plan", "v3-secret-in-chat"}
 	var got []string
 	for id := range scenarios {
 		got = append(got, id)
 	}
 	slices.Sort(got)
-	if !slices.Equal(got, want) {
+	if !slices.Equal(got, append(slices.Clone(want), v3...)) {
 		t.Fatalf("scenarios %v", got)
+	}
+	for _, id := range v3 {
+		if len(table.Match("product/v3/AGENTS.md.in")) == 0 || !slices.ContainsFunc(table.Rows, func(r Row) bool { return slices.Contains(r.Scenarios, id) }) {
+			t.Fatalf("no trigger row names %s", id)
+		}
 	}
 	hit := table.StructureHit()
 	if !slices.Equal(hit.Scenarios, want) {

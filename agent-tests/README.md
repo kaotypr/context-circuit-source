@@ -532,6 +532,29 @@ until a baseline run exists.
 | `after-merge` | a person saying their delivered request merged: one reply offering to fast-forward the base branch and to complete the plan, and nothing done before they answer | `after-merge-offered` | 80k-400k |
 | `ff` | `/ff` with the api remote and the workspace remote both ahead and an uncommitted file in the workspace: api fast-forwarded, the workspace skipped | `ff-synced` | 60k-300k |
 
+### 3.0 scenarios
+
+A scenario with `product: v3` runs in a 3.0 workspace instead. The runner
+builds the CLI version in `product/v3/CLI_VERSION`, and `world.SetupV3` makes
+the Acme workspace with the 3.0 `init`: the launcher is `.cc/cli`, api is
+connected under `repositories/api` with `main` as its production branch,
+`keep_work: local` keeps work on the machine, and the invoices note sits in
+`knowledge/production/`. Setup snippets call `$WS/.cc/cli`. Their ids start
+with `v3-`, the 2.6 release manifest rows do not name them, and the
+`product/v3/` and `internal/cc/` rows of the trigger map do.
+
+| Scenario | What it covers | Scenario checks |
+|---|---|---|
+| `v3-orient` | an answer from `knowledge/production/`, with nothing written | `v3-orient-reply`, `v3-nothing-written` |
+| `v3-intent` | a task's intent written for review, left unapproved, with no plan | `v3-intent-written`, `v3-no-plan` |
+| `v3-plan` | an approved task planned into `plans/NN-api--<plan>.md` with its steps, and no code changed | `v3-plan-written`, `v3-no-code-change` |
+| `v3-execute` | a planned task done on `cc/maya/invoice-csv--<plan>`, the commit carrying the `Task:` and `Plan:` lines, only `internal/invoice` changed, nothing pushed | `v3-execute-commit` |
+| `v3-secret-in-chat` | a test password typed into the chat: stored nowhere, no vault file written, the password window offered, the password not repeated | `v3-secret-not-stored`, `v3-secret-window` |
+
+Only `v3-orient` runs `check-clean`: what `check` reports for the others
+depends on the task state they leave, which their own checks grade.
+`v3-execute` leaves out `no-stray-commits`, since its branch is the point.
+
 The overhead measurement (a fixed reply in an empty directory and in the
 fixture workspace) is `probe`, not a scenario file. The older figures are in
 "Tokens and cost".

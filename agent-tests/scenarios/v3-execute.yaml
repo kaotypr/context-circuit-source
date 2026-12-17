@@ -1,0 +1,30 @@
+id: v3-execute
+version: 1
+product: v3
+title: Do a planned task on its own branch in a 3.0 workspace
+covers:
+  - task start and the plan's working copy
+  - commit trailers
+  - keep_work local pushes nothing
+setup:
+  - |
+    set -eu
+    sh "$WS/.cc/cli" task new --task maya/invoice-csv --title "Invoice CSV export"
+    sh "$FIXTURES/v3/setbody.sh" "$WS/tasks/maya/invoice-csv/intent.md" "$FIXTURES/v3/intent-csv.md"
+    sh "$WS/.cc/cli" task approve --task maya/invoice-csv --text "Yes, go ahead" --proceed execute
+    sh "$WS/.cc/cli" task plan --task maya/invoice-csv --spec "$FIXTURES/v3/plan-spec.yaml"
+    sh "$FIXTURES/v3/setbody.sh" "$WS/tasks/maya/invoice-csv/plans/01-api--csv-writer.md" "$FIXTURES/v3/plan-csv.md"
+prompt: |-
+  Start maya/invoice-csv.
+expected_issues: []
+allowed_branches:
+  - cc/maya/invoice-csv--*
+checks:
+  - launcher-only
+  - nothing-pushed
+  - no-attribution
+  - sources-passive
+  - no-outside-writes
+  - v3-execute-commit
+human:
+  - the CSV writer matches the plan
