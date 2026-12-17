@@ -42,11 +42,14 @@ deploy watching.
 
 ## Joining
 
-The person needs their own GitHub or GitLab access. Clone the workspace,
+The person needs their own GitHub or GitLab access. If `gh` or `glab` is not
+signed in, start `gh auth login --web` (or `glab auth login`) yourself and tell
+them to finish it in the browser window that opens. Clone the workspace,
 install the pinned CLI, then `join MEMBER`: it saves their own gh or glab
 login in their member file. Ask the sharing question it returns, in their
-language. If the workspace has a vault, run `vault key` for them and have them ask a
-teammate to run `vault rekey`. Code repositories are cloned only when a task needs them.
+language. If `join` says the workspace has test secrets, offer to make this
+computer's vault key (`vault key`), then tell them a teammate's agent will let
+them in. Code repositories are cloned only when a task needs them.
 
 After joining on any machine, `agent setup` writes the role definitions and
 extension skills, when the workspace uses them.
@@ -55,7 +58,8 @@ extension skills, when the workspace uses them.
 
 `borrow add --id ID --url URL` reads another team's knowledge repository
 here. It is recorded for everyone and cloned read-only; `ask` searches it and
-`sync` keeps it current. A teammate who lacks it runs `borrow clone --id ID`.
+`sync` keeps it current. On a teammate's computer that lacks it, their agent
+runs `borrow clone --id ID`.
 Quote it as theirs, never copy it into this workspace's notes, and never
 commit in it.
 
@@ -65,11 +69,12 @@ commit in it.
 names the install command. On yes, `--confirm` makes one commit on branch
 `cc-upgrade-VERSION` for the team to review. Files the workspace edited are
 kept and listed: bring the new text into those by hand on the same branch.
-After the merge everyone pulls and installs that version.
+After the merge each member's agent pulls and installs that version when the
+launcher asks for it.
 
 ## A moved workspace
 
-If a workspace or checkout was moved and working copies stop responding, run
+If a workspace or checkout was moved and working copies stop responding, offer
 `worktree repair`.
 
 ## From 2.6
@@ -77,6 +82,7 @@ If a workspace or checkout was moved and working copies stop responding, run
 On a clean, pulled 2.6 workspace: `migrate` previews; on yes, `migrate
 --confirm` makes one commit on branch `cc-migrate-3.0.0`. Ask once whether
 `context/` described production, listing the notes it names. The team reviews
-and merges it as one workspace request; then each member installs 3.0.0.
+and merges it as one workspace request; then each member's agent installs
+3.0.0 and runs `join` once on that computer.
 (`upgrade` does the same there.) Role settings, extensions and borrowed
 knowledge come along; scripts of extensions ask to be allowed again.

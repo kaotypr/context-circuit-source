@@ -35,7 +35,7 @@ notes, and role settings, extensions and borrowed knowledge bindings come
 along. Only production is declared, so a migrated workspace delivers as it did
 before until someone adds a test environment.
 
-Every member installs the new CLI after the merge. An older CLI refuses schema
+Every member's agent installs the new CLI after the merge. An older CLI refuses schema
 4 with an error about a field it does not know, which is why the pin and the
 launcher move in the same commit.
 

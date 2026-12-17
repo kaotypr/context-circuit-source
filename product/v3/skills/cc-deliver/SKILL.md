@@ -91,14 +91,20 @@ each environment has, never the values.
   `vault set ENV NAME --window`. A login asks for the user name, the password
   and an optional 2FA key, one window each. It waits up to 5 minutes per
   window, so run it with a long timeout or in the background. If it reports
-  that no window can open here (a remote or cloud session, or no desktop), or
-  the member prefers it, they run the same command without `--window` in their
-  own terminal on a computer with this workspace. Never open a window the
+  that no window can open here (a remote or cloud session, or no desktop), say
+  the value has to be typed on their own computer with this workspace open,
+  and offer to do it there; `check` keeps it listed as missing until then.
+  Never send them to a terminal. Never open a window the
   person did not say yes to. Never ask for a secret in the chat, never write one into a record
   or a code repository, and never use one in production.
-- For a new member, run `vault key` on their computer; then someone who already
-  has access has `vault rekey` run on theirs. When someone leaves, rekey and offer to change those test
-  passwords.
+- When this computer has no vault key and the workspace has test secrets
+  (`join`, `check` or a vault error says so), offer to make one: `vault key`
+  shows no secret. Then tell the member in plain words that a teammate's agent
+  will let them in, and that they can mention it to that teammate if it is
+  urgent.
+- When `status` or `check` says a member is waiting for the test secrets and
+  this member can open them, offer to let them in: `vault rekey`, then share
+  it. When someone leaves, rekey and offer to change those test passwords.
 
 On a stated result ("works, the 14:30 booking got today's slot"): `task
 confirm --task T --env ENV --text "THEIR WORDS"`. Anything else (a problem, a

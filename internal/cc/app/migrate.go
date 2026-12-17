@@ -149,7 +149,7 @@ func migrate(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	r.Say("Done: one commit on branch cc-migrate-3.0.0. Open a workspace request for the team to review; rollback is reverting that commit and reinstalling 2.6.")
-	r.Say("After it is merged, everyone pulls and runs join MEMBER once on each machine: 3.0 keeps who you are in .local/, which a pull does not bring.")
+	r.Say("After it is merged, each member's agent pulls, installs 3.0 and runs join MEMBER once on each computer: 3.0 keeps who you are in .local/, which a pull does not bring.")
 	r.Next = &Next{Offer: "Add a test environment now, and turn on the production gate?", Options: []Option{{Label: "Yes", Covers: "env add, then env set production --after"}, {Label: "Later"}}}
 	return r, nil
 }

@@ -29,9 +29,22 @@ mistake this is meant to prevent, not a case to support.
 
 ## Giving a value without a terminal
 
-The member types it into a password box the CLI opens on their own computer, or
-into their own terminal. Either way it goes from them to the encrypted file. The
-agent starts the command and learns only which fields were stored.
+The member types it into a password box the CLI opens on their own computer. It
+goes from them to the encrypted file. The agent starts the command and learns
+only which fields were stored. Members never run commands: where no box can open
+(a remote session, no desktop), the CLI says the value has to be typed on the
+member's own computer and `check` keeps it listed as missing. Standard input
+still works, for scripts.
+
+## Letting a member in without commands
+
+The agent makes a new member's key with `vault key` when `join`, `check` or a
+vault error says this computer has none. `vault/<env>.keys`, written with every
+seal, lists the public keys that file is encrypted to. Public keys are not
+secret, so anyone can see who waits, including the member who cannot open the
+file. `status` and `check` tell a member who can open it, and their agent
+offers `vault rekey`. A file sealed before the list existed reports nothing
+until its next seal.
 
 - The box is the system's own: AppleScript on macOS, Windows Forms on Windows,
   zenity or kdialog on Linux. The CLI draws nothing and ships nothing for it.

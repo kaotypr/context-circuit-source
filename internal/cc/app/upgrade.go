@@ -193,7 +193,7 @@ func upgradeFiles(c *ctx, confirm bool) (*Result, error) {
 		return nil, err
 	}
 	r.Say("Done: one commit on branch %s. Open a workspace request for the team to review; going back is reverting that commit.", branch)
-	r.Say("After it is merged, everyone pulls and installs CLI %s: the launcher names the command.", next)
+	r.Say("After it is merged, each member's agent pulls and installs CLI %s when the launcher asks for it.", next)
 	return r, nil
 }
 
