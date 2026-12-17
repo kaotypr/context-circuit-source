@@ -9,7 +9,8 @@ description: Plan a task from real code (each plan covers one repository, lists 
 
 1. Read the flow note `knowledge/production/git-flow/<repo>.md` and the code
    on each start branch (`repo clone --id R` first when a repository is not on
-   this machine).
+   this machine). For a large read, a planner subagent can do it (cc-extend,
+   Roles).
 2. Split the work into plans. One plan is one repository (or service), one
    branch and one request. A repository that must change again after another
    one gets a second plan (add a field, use it elsewhere, remove the old one).
@@ -71,7 +72,8 @@ waiting for it does not hold up the others, and editing it asks again.
    `task start` again once that work is done. Say the order it reports; never
    ask it. On another machine, or if a working copy was deleted, `worktree
    prepare --task T --plan P` makes it again on the same branch.
-2. Work in each working copy, following its plan. Every commit message ends
+2. Work in each working copy, following its plan, yourself or with one worker
+   subagent per plan (cc-extend, Roles). Every commit message ends
    with two trailer lines, `Task: <member>/<slug>` and `Plan: <plan>`. Push
    each branch after committing unless the workspace sets `keep_work: local`.
    If an earlier plan in the same repository gains commits later, merge its
