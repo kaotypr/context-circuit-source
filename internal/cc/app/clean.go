@@ -323,12 +323,14 @@ func clean(c *ctx, args []string) (*Result, error) {
 			plan = append(plan, rm)
 		}
 	}
-	plan = append(plan, staleCopies(c, tasks)...)
+	plan = append(plan, staleCopies(c, tasks, stale)...)
 	r := &Result{Data: plan}
 	var del []removal
 	for _, rm := range plan {
 		name := rm.Task + " " + rm.Plan
 		switch {
+		case rm.Keep != "" && rm.File != "":
+			r.Say("Kept the difference copy %s: %s.", rm.File, rm.Keep)
 		case rm.Keep != "":
 			r.Say("Kept: %s (%s): %s.", name, rm.Branch, rm.Keep)
 		case rm.File != "":
@@ -447,8 +449,10 @@ func keepReason(c *ctx, t *ws.Task, cp Copy) string {
 }
 
 // staleCopies are difference files of tasks Git no longer finds in that
-// environment. One whose place cannot be read is left alone.
-func staleCopies(c *ctx, tasks []*ws.Task) []removal {
+// environment. One whose place cannot be read is left alone, and so is every
+// difference file of a task with a repository whose online state was not read
+// fresh: old refs would show the change as absent.
+func staleCopies(c *ctx, tasks []*ws.Task, stale map[string]string) []removal {
 	var out []removal
 	rd := c.reader()
 	for _, t := range tasks {
@@ -462,6 +466,12 @@ func staleCopies(c *ctx, tasks []*ws.Task) []removal {
 			continue
 		}
 		sort.Strings(envs)
+		if why := staleRepo(t, stale); why != "" {
+			for _, e := range envs {
+				out = append(out, removal{Copy: Copy{Task: t.Name.String()}, File: rel(c, diffPath(c, e, t.Name)), Keep: why})
+			}
+			continue
+		}
 		for _, e := range rd.Task(t).Envs {
 			if !slices.Contains(envs, e.Env) || present(e) || len(e.Cells) == 0 || anyState(e, where.Unknown) {
 				continue
@@ -478,4 +488,14 @@ func staleCopies(c *ctx, tasks []*ws.Task) []removal {
 		}
 	}
 	return out
+}
+
+// staleRepo is why one of a task's repositories was not read fresh, or "".
+func staleRepo(t *ws.Task, stale map[string]string) string {
+	for _, p := range t.Plans {
+		if why := stale[p.Repo()]; why != "" {
+			return p.Repo() + ": " + why
+		}
+	}
+	return ""
 }
