@@ -47,9 +47,10 @@ var absolutePathPatterns = []string{"/Users/", "/home/", "/private/", "/tmp/", "
 // hostIsolation describes how each host is isolated during a run. It is
 // recorded in hosts.yaml so a reader knows what the baseline measured.
 var hostIsolation = map[string]string{
-	"claude": "empty CLAUDE_CONFIG_DIR and HOME under the run root; --strict-mcp-config with no MCP config; --dangerously-skip-permissions",
-	"codex":  "empty CODEX_HOME and HOME under the run root; --ignore-user-config; --sandbox workspace-write",
-	"cursor": "empty HOME and XDG_CONFIG_HOME under the run root; --force --trust",
+	"claude":      "empty CLAUDE_CONFIG_DIR and HOME under the run root; --strict-mcp-config with no MCP config; --dangerously-skip-permissions",
+	"codex":       "empty CODEX_HOME and HOME under the run root; --ignore-user-config; --sandbox workspace-write",
+	"cursor":      "empty HOME and XDG_CONFIG_HOME under the run root; --force --trust",
+	"antigravity": "empty HOME and XDG_CONFIG_HOME under the run root; Gemini API key only (--settings modelProvider gemini); --no-server; --dangerously-skip-permissions",
 }
 
 // exportFiles are the per-run files copied beside the produced files.

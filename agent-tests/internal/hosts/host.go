@@ -97,6 +97,8 @@ func ForName(name string) (Host, error) {
 		return codexHost{}, nil
 	case "cursor":
 		return cursorHost{}, nil
+	case "antigravity":
+		return antigravityHost{}, nil
 	default:
 		return nil, fmt.Errorf("unknown host %q", name)
 	}

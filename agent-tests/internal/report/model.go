@@ -419,6 +419,8 @@ func isolationOf(host string) string {
 		return "empty CODEX_HOME, no user config"
 	case "cursor":
 		return "empty home"
+	case "antigravity":
+		return "empty home, API key only"
 	default:
 		return "unknown"
 	}

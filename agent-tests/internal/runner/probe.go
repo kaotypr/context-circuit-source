@@ -42,6 +42,7 @@ var overhead = []struct {
 	{"claude", "claude: 42500 input tokens, $0.2519 list"},
 	{"codex", "codex: 15974 input tokens"},
 	{"cursor", "cursor: 21366 input tokens (2 uncached + 21364 cache write), 73-75 output"},
+	{"antigravity", "antigravity: not measured yet"},
 }
 
 // Probe prints each host's version, pinned model, and auth variable names.
