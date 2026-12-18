@@ -70,3 +70,23 @@ func TestCleanKeepsACommitMadeAfterTheCheck(t *testing.T) {
 		t.Fatalf("branch at %s, want %s", got, late)
 	}
 }
+
+// Only origin is fetched, so a commit only another remote has is not online.
+func TestCleanCountsOnlyOrigin(t *testing.T) {
+	w := newWorld(t)
+	wt := w.readyTask("maya/limit", "shop", "services/api/**")
+	branch := branchOf(t, wt)
+	writeFile(t, filepath.Join(wt, "services", "api", "limit.txt"), "5M\n")
+	git(t, wt, "commit", "--quiet", "-am", "limit")
+	backup := filepath.Join(w.dir, "backup.git")
+	git(t, w.dir, "init", "--quiet", "--bare", backup)
+	git(t, w.repo, "remote", "add", "backup", backup)
+	git(t, wt, "push", "--quiet", "backup", branch)
+	// The branch is deleted there; this machine's copy of it remains.
+	git(t, backup, "update-ref", "-d", "refs/heads/"+branch)
+	w.ok("task", "drop", "--task", "maya/limit")
+	has(t, w.ok("clean", "--confirm"), "1 commit not online")
+	if !fileExists(wt) || git(t, w.repo, "branch", "--list", branch) == "" {
+		t.Fatal("clean removed work only another remote ever had")
+	}
+}

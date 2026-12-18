@@ -71,7 +71,8 @@ func taskCopies(c *ctx, t *ws.Task) []Copy {
 				st, err := gitx.Run(cp.Path, "status", "--porcelain", "--untracked-files=normal")
 				cp.Changed, cp.unread = len(gitx.Lines(st)), err
 			}
-			left, err := gitx.Run(dir, "rev-list", tip, "--not", "--remotes")
+			// Only origin is fetched, so only what origin has counts as online.
+			left, err := gitx.Run(dir, "rev-list", tip, "--not", "--remotes=origin")
 			cp.Unpushed = len(gitx.Lines(left))
 			if err != nil {
 				cp.unread = err
