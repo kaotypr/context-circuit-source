@@ -1,8 +1,12 @@
 package app
 
 import (
+	"context"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/kaotypr/context-circuit-source/internal/cc/ws"
 )
 
 // A staging difference read from old refs looks absent; clean keeps it when
@@ -37,5 +41,32 @@ func TestCleanSeesUntrackedFilesGitHides(t *testing.T) {
 	has(t, w.ok("clean", "--confirm"), "1 file not committed")
 	if !fileExists(filepath.Join(wt, "draft.txt")) {
 		t.Fatal("clean removed an untracked file")
+	}
+}
+
+// A commit made after clean checked the branch keeps the branch and its
+// working copy.
+func TestCleanKeepsACommitMadeAfterTheCheck(t *testing.T) {
+	w := newWorld(t)
+	wt := w.readyTask("maya/limit", "shop", "services/api/**")
+	branch := branchOf(t, wt)
+	checked := git(t, w.repo, "rev-parse", "refs/heads/"+branch)
+	w.commit(wt, "maya/limit", "services/api/limit.txt", "5M\n")
+	late := git(t, w.repo, "rev-parse", "refs/heads/"+branch)
+	wsp, err := ws.Open(w.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &ctx{Context: context.Background(), w: wsp}
+	rm := removal{Copy: Copy{Task: "maya/limit", Plan: "p1", Repo: "shop", Branch: branch, Path: wt, repoDir: w.repo, tip: checked}}
+	err = removeCopy(c, rm)
+	if err == nil || !strings.Contains(err.Error(), "after it was checked") {
+		t.Fatalf("removeCopy: %v", err)
+	}
+	if !fileExists(wt) {
+		t.Fatal("the working copy went")
+	}
+	if got := git(t, w.repo, "rev-parse", "refs/heads/"+branch); got != late {
+		t.Fatalf("branch at %s, want %s", got, late)
 	}
 }

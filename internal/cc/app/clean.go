@@ -38,6 +38,9 @@ type Copy struct {
 	Unpushed int  `json:"not_online"`
 	Finished bool `json:"finished"`
 	repoDir  string
+	// tip is the commit the branch held when its state was read; clean removes
+	// the branch only while it still holds it.
+	tip string
 	// unread is why its state could not be read; such a copy is never removed.
 	unread error
 }
@@ -62,7 +65,7 @@ func taskCopies(c *ctx, t *ws.Task) []Copy {
 				continue
 			}
 			seen[dir+" "+b] = true
-			cp := Copy{Task: t.Name.String(), Plan: p.Slug, Repo: p.Repo(), Branch: b, Path: gitx.WorktreeOf(dir, b), Finished: t.Closed() || t.Cancelled(), repoDir: dir}
+			cp := Copy{Task: t.Name.String(), Plan: p.Slug, Repo: p.Repo(), Branch: b, Path: gitx.WorktreeOf(dir, b), Finished: t.Closed() || t.Cancelled(), repoDir: dir, tip: tip}
 			if cp.Path != "" {
 				// Untracked files count whatever the person's Git is set to show.
 				st, err := gitx.Run(cp.Path, "status", "--porcelain", "--untracked-files=normal")
@@ -394,9 +397,12 @@ func clean(c *ctx, args []string) (*Result, error) {
 // working copy that changed since the preview, and the branch goes only while
 // it still points at the commit that was checked.
 func removeCopy(c *ctx, rm removal) error {
-	tip, err := gitx.Run(rm.repoDir, "rev-parse", "--verify", "refs/heads/"+rm.Branch)
+	now, err := gitx.Run(rm.repoDir, "rev-parse", "--verify", "refs/heads/"+rm.Branch)
 	if err != nil {
 		return err
+	}
+	if now != rm.tip {
+		return fmt.Errorf("the branch has a commit made after it was checked; clean again")
 	}
 	if rm.Path != "" {
 		rm.Path = canonical(rm.Path)
@@ -412,7 +418,7 @@ func removeCopy(c *ctx, rm removal) error {
 			}
 		}
 	}
-	_, err = gitx.Run(rm.repoDir, "update-ref", "-d", "refs/heads/"+rm.Branch, tip)
+	_, err = gitx.Run(rm.repoDir, "update-ref", "-d", "refs/heads/"+rm.Branch, rm.tip)
 	return err
 }
 
