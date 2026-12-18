@@ -27,11 +27,13 @@ The release check is the broad one: it builds and exercises a native binary,
 verifies the embedded seed inventory against the manifest, cross-compiles every
 supported target, and tests the publication guards and commit and tag behavior
 in disposable fixtures. Passing it a new output directory retains both sets of
-checked assets.
+checked assets. Which template it builds follows the version file, and a
+rehearsal runs the whole check as another version in a throwaway copy, so a
+release can be proven before any version file changes.
 
 Continuous integration runs the native suite — including installer upgrade and
-rollback fixtures — on Linux, macOS, and Windows, plus the release check on
-Linux for a pull request into a release branch. Every pull request also runs a
+rollback fixtures — on Linux and macOS for every pull request. Windows, and the
+release check on Linux, run for a release branch, where a release is decided. Every pull request also runs a
 check that it carries a change file for each product it changes, or says it
 changes nothing users see. The matrix exists because **cross-compilation alone is not proof of
 behavior on another operating system**, and the filesystem cloning this product
@@ -41,6 +43,10 @@ Owner:
 
 - `context-circuit-source@scripts/check-release.sh` — the broad check a change
   here runs before it is published.
+- `context-circuit-source@release/acceptance-3.0.md` — what a person has to run
+  before 3.0.0, on real repositories and real hosts.
+- `context-circuit-source@scripts/rehearse-release.sh` — the same check, as a
+  version not set yet.
 - `context-circuit-source@.github/workflows/` — the matrix that proves behavior
   per operating system, and the publication runs.
 
@@ -89,7 +95,9 @@ produced outside CI, by whoever changes what agents see. Host behavior that
 was not exercised is reported as not exercised, and a claim about a host is
 never stronger than the runs behind it.
 
-The 2.6.0 baseline ran one run per scenario per host on 2026-11-11 and
+No 3.0 run exists yet, so host behavior on the 3.0 template is not exercised, and
+neither is a real forge or pipeline; the acceptance list says what to run. The
+2.6.0 baseline ran one run per scenario per host on 2026-11-11 and
 2026-11-12:
 
 - Claude Code, claude-haiku-5-5: 25 of 27 passed. It once left a knowledge

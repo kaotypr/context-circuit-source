@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,8 +23,8 @@ func init() {
 		command{name: "task show", usage: "--task TASK", summary: "the task's intent, questions, plan and stage, with the review offer", run: taskShow},
 		command{name: "task list", usage: "[--all] [--archived]", summary: "your open tasks, newest first, each with its stage and what it waits on", run: taskList},
 		command{name: "task approve", usage: "--task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share] | --task TASK --plan PLAN --text WORDS", summary: "stamp approval of the intent, or of one plan, in the person's words; refused while a question has no answer", run: taskApprove},
-		command{name: "task decide", usage: "--task TASK --text WORDS [--outside ID --done|--waive] [--env ENV]", summary: "record a decision, or settle an Outside the code step", run: taskDecide},
-		command{name: "task plan", usage: "--task TASK --spec FILE [--remove PLAN ...]", summary: "save one plan file per repository step, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps", run: taskPlan},
+		command{name: "task decide", usage: "--task TASK --text WORDS [--outside ID --done|--waive] [--env ENV]", summary: "record a decision, or settle work outside the code", run: taskDecide},
+		command{name: "task plan", usage: "--task TASK --spec FILE [--remove PLAN ...]", summary: "save one plan file per repository change, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps", run: taskPlan},
 		command{name: "task order", usage: "--task TASK", summary: "the plans in order, with who drives each and its approval", run: taskOrder},
 		command{name: "task start", usage: "--task TASK [--plan PLAN] [--size-ok]", summary: "cut each plan's branch, from the fresh start branch or the earlier plan it builds on, and prepare its working copy; run again for plans that waited", run: taskStart},
 		command{name: "task report", usage: "--task TASK --state progress|ready|stopped --text WORDS", summary: "record progress, ready to deliver, or stopped with a problem", run: taskReport},
@@ -40,11 +41,31 @@ func (c *ctx) loadTask(name string) (*ws.Task, error) {
 	if name == "" {
 		return nil, usage("--task is required: every call in a conversation carries its task")
 	}
-	n, err := ws.ParseTaskName(name)
+	n, err := c.taskName(name)
 	if err != nil {
 		return nil, err
 	}
 	return c.w.LoadTask(n)
+}
+
+// taskName reads a task's member/slug, or a 2.6 ID a migrated task keeps as an
+// alias (i100, p1000), since people go on calling their work by it.
+func (c *ctx) taskName(name string) (ws.TaskName, error) {
+	n, err := ws.ParseTaskName(name)
+	if err == nil || strings.Contains(name, "/") {
+		return n, err
+	}
+	names, lerr := c.w.ListTasks(true)
+	if lerr != nil {
+		return n, err
+	}
+	for _, cand := range names {
+		t, terr := c.w.LoadTask(cand)
+		if terr == nil && slices.Contains(t.Intent.Aliases, name) {
+			return cand, nil
+		}
+	}
+	return n, err
 }
 
 // writable checks that this conversation may write the task's records.
@@ -91,7 +112,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 		return nil, fmt.Errorf("%s exists in the archive; choose another slug", n)
 	}
 	if *builds != "" {
-		bn, err := ws.ParseTaskName(*builds)
+		bn, err := c.taskName(*builds)
 		if err != nil {
 			return nil, err
 		}
@@ -132,6 +153,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 		r.Say("It is kept on this machine: its records are not committed or shared until task share. Code branches are still pushed when work is saved online.")
 	}
 	saveTask(c, r, t, "task: new "+n.String())
+	c.agentPoints(r, t, nil, "before intent", "after intent")
 	return r, nil
 }
 
@@ -252,7 +274,7 @@ func planSize(c *ctx, t *ws.Task) (bool, string) {
 		why = append(why, "it includes a data migration")
 	}
 	if operations {
-		why = append(why, "operations owns a step outside the code")
+		why = append(why, "operations owns work outside the code")
 	}
 	return len(why) > 0, strings.Join(why, ", ")
 }
@@ -338,6 +360,7 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 	} else {
 		saveTask(c, r, t, "task: approve "+t.Name.String())
 	}
+	c.agentPoints(r, t, nil, "before plan")
 	return r, nil
 }
 
@@ -370,17 +393,17 @@ func taskDecide(c *ctx, args []string) (*Result, error) {
 	line := fmt.Sprintf("decided by %s: %s", me.ID, *text)
 	if *outside != "" {
 		if *done == *waive {
-			return nil, usage("an Outside the code step is settled with --done or --waive")
+			return nil, usage("work outside the code is settled with --done or --waive")
 		}
 		if !hasOutside(t, *outside) {
-			return nil, fmt.Errorf("no plan has a step outside the code named %q", *outside)
+			return nil, fmt.Errorf("no plan has work outside the code named %q", *outside)
 		}
 		ev.Kind, ev.Item = "outside", *outside
 		ev.State = "done"
 		if *waive {
 			ev.State = "waived"
 		}
-		line = fmt.Sprintf("outside step %s %s by %s: %s", *outside, ev.State, me.ID, *text)
+		line = fmt.Sprintf("outside the code: %s %s by %s: %s", *outside, ev.State, me.ID, *text)
 	}
 	unlock, err := c.w.Lock()
 	if err != nil {
@@ -794,8 +817,15 @@ func taskList(c *ctx, args []string) (*Result, error) {
 		}
 		r.Say("%s", line)
 	}
-	if len(rows) > 0 {
-		r.Next = &Next{Offer: "Continue with one of these, or start something new?", Options: []Option{{Label: "Continue " + rows[0].Title}, {Label: "Start something new"}}}
+	open := -1
+	for i, x := range rows {
+		if x.Stage != "closed" && x.Stage != "cancelled" {
+			open = i
+			break
+		}
+	}
+	if open >= 0 {
+		r.Next = &Next{Offer: "Continue with one of these, or start something new?", Options: []Option{{Label: "Continue " + rows[open].Title}, {Label: "Start something new"}}}
 	}
 	return r, nil
 }
@@ -876,6 +906,9 @@ func status(c *ctx, args []string) (*Result, error) {
 	}
 	for _, x := range team {
 		r.Say("  %s (%s): %s; touches %s", x.Task, x.Who, x.Stage, strings.Join(x.Touches, ", "))
+	}
+	if line := vaultWaitLine(c); line != "" {
+		r.Say("%s", line)
 	}
 	return r, nil
 }
@@ -973,7 +1006,7 @@ func taskClaim(c *ctx, args []string) (*Result, error) {
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
-	n, err := ws.ParseTaskName(*task)
+	n, err := c.taskName(*task)
 	if err != nil {
 		return nil, err
 	}

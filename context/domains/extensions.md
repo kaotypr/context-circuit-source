@@ -8,8 +8,8 @@ the template or changing a stage.
 
 An extension adds work at a stage's `before` or `after` point. The stage, its
 gates, and what it writes stay the core's. The fixed rules the entry
-instruction holds — authorization for outward actions, the plan record left
-alone during execution, no attribution, no secrets — are not configurable. No
+instruction holds — approval, authorization for outward actions, no attribution,
+no secrets — are not configurable. No
 repair loops is a default instead: an extension may override it, and three
 other defaults, only where a person allowed it, as the customization note
 describes.
@@ -47,38 +47,34 @@ borrowed knowledge uses.
 
 ## Firing a point
 
-Four stages are CLI commands — approve, prepare, complete, archive — and the
-command fires both its points around its own write, outside the workspace lock:
-the setup gate and precheck, then the `before` point, then the lock and the
-write, then the `after` point once the lock is released. A slow script
-therefore never blocks another command, and a script may call the CLI itself.
-The cost is that the precheck and the write can see different states, so an
-`after` point reads only what the command returned and its command line. A
-`before` point that stops leaves the command unrun, exiting 1 having written
-nothing; an `after` stop is reported and what the stage wrote stays.
+Eight stages can be hooked: intent, plan, work, review, deliver, land, close and
+archive. A stage the 2.6 line called by another name is read as its 3.0 one, so
+an extension written for either works in both.
 
-The other five — intent, plan, implement, review, deliver — the CLI never
-sees, so the agent asks for each point with `extension hooks`. That command
-refuses the `after` point of a CLI-fired stage, so an agent cannot fire it
-twice or without the stage; it answers the `before` point with instructions
-only, never running its scripts, for a skill that must act before running the
-command. Because the CLI never sees implementation, `worktree prepare` returns
-`next`, the two implement-point commands, where an extension applies to
-implementing in that worktree: agents that read the rule in a skill still
-skipped the hook, and a command in the output they act on is harder to miss.
+The last three are things the CLI does itself, so their commands fire both
+points around their own write, outside the workspace lock. A slow script
+therefore never blocks another command, and a script may call the CLI. A
+`before` point that stops leaves the command unrun with nothing written; an
+`after` stop is reported and what the stage wrote stays.
+
+The others are work only the agent sees. The command that comes before each one
+prints the exact line to run for the next point, and only where an extension
+applies: agents that read the rule in a skill still skipped the hook, and a
+command in the output they act on is harder to miss. Asking for a point the CLI
+fires itself returns its instructions only, so a script cannot run twice.
 
 Resolution walks the entries in file order. An extension off for the member, or
 limited to repositories the point does not touch, is skipped with that reason.
 A point with no structured repository list — an intent's — admits only
 extensions limited to no repositories. A planner brief is the exception: it
 lists repository-limited plan instructions marked with what they are for,
-because the plans that would name repositories do not exist yet.
+because no plan names a repository yet.
 
 An extension this machine cannot read cannot be shown to be optional, so a
 point stops for the person unless what could be read of the manifest says it
-may be switched off. `status` counts the extensions on for the active member,
-which is how an agent in a workspace without any knows the rule does not
-apply without reading the file.
+may be switched off. A workspace with no
+extensions prints no such lines, which is how an agent there knows the rule does
+not apply.
 
 ## Roles an extension adds
 
@@ -101,15 +97,15 @@ that is not a dispatch brief gets no work, only the dispatch command to run.
 
 An addition to a shipped role reaches it through the brief only. Its definition
 and access stay as they ship, and an added heading follows the core ones and may
-not repeat one: a planner's fixed headings are transcribed into the plan record.
+not repeat one, because the coordinator reads a planner's fixed headings when it
+saves the plans.
 
 A declared role is a file on each machine, written by `agent setup` from the
 version that machine has, for the extensions on for its member, and recorded in
 the same inventory as the shipped definitions. That is the trade: roles make
 definitions depend on extensions, so an extension change leaves them behind
-until setup runs again. The extension commands and `status` say so as
-`setup_required` rather than writing definitions themselves, and the inventory
-lets setup remove a definition whose extension is gone or off only when nobody
+until setup runs again. The extension commands say so rather than
+writing definitions themselves, and the inventory lets setup remove a definition whose extension is gone or off only when nobody
 edited it.
 
 ## Skills and named stages an extension adds
@@ -139,8 +135,8 @@ other extensions hook as `before|after <extension>/<stage>`.
   that reason.
 - A manifest is validated without the workspace, so a hook at an undeclared
   stage is a `check` finding rather than an invalid manifest.
-- Running a named stage is the declaring skill's job. It never enters `record
-  order`, the entry instruction, or a core skill, because a stage the core does
+- Running a named stage is the declaring skill's job. It never enters a task's
+  plan order, the entry instruction, or a core skill, because a stage the core does
   not know cannot be a gate the core enforces.
 
 ## Said, not guessed
@@ -218,15 +214,17 @@ Owner:
   script, its input, output, and timeout.
 - `context-circuit-source@internal/workspace/extension_trust.go` — the folder
   hash, the local trust file, and `extension allow`.
-- `context-circuit-source@internal/cli/extensions.go` — the stage hooks a
-  command fires around its write, and `extension hooks`.
+- `context-circuit-source@internal/workspace/v3.go` — the schema 4 file layout
+  and stage names over the shared implementation.
+- `context-circuit-source@internal/cc/app/extend.go` — the commands, and the
+  points a command fires or prints.
 - `context-circuit-source@internal/workspace/extension_roles.go` — roles and
   role additions: validation, resolution, the brief, and `check` findings
   across extensions.
 - `context-circuit-source@internal/workspace/agents.go` — writing, refreshing,
-  and removing extension role definitions, and `setup_required`.
+  and removing extension role definitions, and the notice that setup is due.
 - `context-circuit-source@internal/workspace/extension_skills.go` — skills:
   validation, the copy and its wrappers, named-stage resolution, and the
   `check` findings across extensions.
-- `context-circuit-source@product/docs/extensions.md` — the reference an agent
-  follows.
+- `context-circuit-source@product/v3/skills/cc-extend/SKILL.md` — the procedure an
+  agent follows.

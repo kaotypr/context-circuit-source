@@ -24,7 +24,7 @@ func init() {
 	register(
 		command{name: "vault key", usage: "[--replace]", summary: "make this machine's vault key and put its public half in your member file", run: vaultKey},
 		command{name: "vault declare", usage: "ENV NAME --kind login|token|value --for TEXT", summary: "declare a test secret an environment needs (name only, never the value)", run: vaultDeclare},
-		command{name: "vault set", usage: "ENV NAME [--field F]", summary: "store a value, typed by the member in their own terminal, encrypted to every member", run: vaultSet},
+		command{name: "vault set", usage: "ENV NAME [--field F] [--window]", summary: "store a value, encrypted to every member: with --window the member types it into a password box that opens on this computer; without it, it is read from standard input", run: vaultSet},
 		command{name: "vault list", usage: "[--env ENV]", summary: "the declared test secrets and which have values; never the values", run: vaultList},
 		command{name: "vault run", usage: "--env ENV [--task T] [--only NAME,...] -- COMMAND...", summary: "run a command with the secrets as CC_<NAME>_<FIELD> variables, values masked in its output", run: vaultRun},
 		command{name: "vault otp", usage: "ENV NAME [--task T]", summary: "the current 2FA code for a login with a totp seed", run: vaultOTP},
@@ -37,6 +37,63 @@ func init() {
 func vaultFile(c *ctx, env string) string { return c.w.Path("vault", env+".age") }
 
 func vaultRel(env string) string { return "vault/" + env + ".age" }
+
+// keysRel lists the public keys an environment's file is encrypted to. Keys
+// are public, so anyone can see who is still waiting for access, including a
+// member who cannot open the file to find out.
+func keysRel(env string) string { return "vault/" + env + ".keys" }
+
+// writeKeys records who a file was encrypted to, or removes the record with
+// the file.
+func writeKeys(c *ctx, env string, keys []string) error {
+	p := c.w.Path(filepath.FromSlash(keysRel(env)))
+	if _, err := os.Stat(vaultFile(c, env)); errors.Is(err, os.ErrNotExist) {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		return nil
+	}
+	body := "# The public keys " + vaultRel(env) + " is encrypted to. Written by the CLI.\n" + strings.Join(keys, "\n") + "\n"
+	return ws.WriteFile(p, []byte(body))
+}
+
+// waiting are the members with a key that an environment's file is not yet
+// encrypted to. A file sealed before keys were recorded says nothing.
+func waiting(c *ctx, env string) []string {
+	b, err := os.ReadFile(c.w.Path(filepath.FromSlash(keysRel(env))))
+	if err != nil {
+		return nil
+	}
+	ms, _ := c.w.Members()
+	var out []string
+	for _, id := range ws.SortedKeys(ms) {
+		if k := ms[id].VaultKey; k != "" && !slices.Contains(strings.Fields(string(b)), k) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// freshMembers brings the workspace up to the team's before keys are read, so
+// a rekey reaches the member who just added one. A workspace that cannot be
+// brought up to date is refused rather than encrypted to an old list.
+func freshMembers(c *ctx) error {
+	root := c.w.Root
+	if c.offline || !gitx.IsRepo(root) || !gitx.HasOrigin(root) {
+		return nil
+	}
+	branch := gitx.CurrentBranch(root)
+	if branch == "" {
+		return nil
+	}
+	if err := ffBranch(root, branch, true); err != nil {
+		return fmt.Errorf("the member list may be out of date, so nothing was re-encrypted: %v. Run sync, settle what it reports, and rekey again", err)
+	}
+	return nil
+}
+
+// vaultPaths are what a change to an environment's vault saves.
+func vaultPaths(env string) []string { return []string{vaultRel(env), keysRel(env)} }
 
 // recipients are the public keys of every member who has one.
 func recipients(c *ctx) ([]string, error) {
@@ -90,9 +147,9 @@ func openVault(c *ctx, env string) (vault.Secrets, error) {
 	s, err := vault.Open(vaultFile(c, env), ident)
 	if errors.Is(err, vault.ErrNoAccess) {
 		if id == nil {
-			return nil, fmt.Errorf("this machine has no vault key, so it cannot open %s: run vault key, then ask a teammate who can open it to run vault rekey", vaultRel(env))
+			return nil, fmt.Errorf("this computer has no vault key, so it cannot open %s. Make one with vault key, on the member's yes: it shows no secret. Then a teammate who can open it lets them in, which their agent does with vault rekey", vaultRel(env))
 		}
-		return nil, fmt.Errorf("%s is not encrypted to this machine's key yet: ask a teammate who can open it to run vault rekey", vaultRel(env))
+		return nil, fmt.Errorf("%s is not encrypted to this computer's key yet. A teammate who can open it lets this member in: their agent offers vault rekey when it sees them waiting", vaultRel(env))
 	}
 	return s, err
 }
@@ -102,7 +159,10 @@ func sealVault(c *ctx, env string, s vault.Secrets) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	return len(keys), vault.Seal(vaultFile(c, env), s, keys)
+	if err := vault.Seal(vaultFile(c, env), s, keys); err != nil {
+		return 0, err
+	}
+	return len(keys), writeKeys(c, env, keys)
 }
 
 // logVaultRead records who used which entry, never the value.
@@ -123,9 +183,9 @@ func logVaultRead(c *ctx, env, what, task string, entries []string) {
 
 func missingValue(env, name string) *Next {
 	return &Next{
-		Offer:   fmt.Sprintf("%s in %s has no value yet. Ask the member to run this in their own terminal (never paste a secret into the chat):", name, env),
-		Options: []Option{{Label: "Store it now", Covers: fmt.Sprintf("context-circuit vault set %s %s", env, name)}, {Label: "Test without it"}},
-		Why:     "values are typed into the terminal, so they never reach the conversation",
+		Offer:   fmt.Sprintf("%s in %s has no value yet. Shall I open a window on your computer for you to type it into? (Never paste a secret into the chat.)", name, env),
+		Options: []Option{{Label: "Open the window", Covers: fmt.Sprintf("vault set %s %s --window", env, name)}, {Label: "Later, on a computer with this workspace", Covers: "it stays listed as missing in check"}, {Label: "Test without it"}},
+		Why:     "what is typed goes straight into the encrypted vault, so it never reaches the conversation",
 	}
 }
 
@@ -181,8 +241,8 @@ func vaultKey(c *ctx, args []string) (*Result, error) {
 	}
 	if len(locked) > 0 {
 		r.Next = &Next{
-			Offer:   fmt.Sprintf("You can't open the %s vault yet. Ask a teammate who can to run vault rekey, so it is encrypted to your key too.", strings.Join(locked, ", ")),
-			Options: []Option{{Label: "Ask a teammate", Covers: "context-circuit vault rekey (run by someone who already has access)"}},
+			Offer:   fmt.Sprintf("You can't open the %s test secrets yet. A teammate who already can lets you in: the next time they work with their agent, it sees you waiting and offers it. Tell them if it is urgent.", strings.Join(locked, ", ")),
+			Options: []Option{{Label: "OK", Covers: "nothing now; a teammate's agent runs vault rekey"}},
 		}
 	}
 	return r, nil
@@ -257,6 +317,20 @@ func readSecret(c *ctx, prompt string) (string, error) {
 	return strings.TrimSpace(v), nil
 }
 
+// vaultAsk words one window, saying whose request it is and what the value is
+// for, so nobody types a password into a box they cannot place.
+func vaultAsk(env, name, field string, e ws.VaultEntry) Ask {
+	what := map[string]string{"user": "user name", "totp": "2FA setup key (leave it empty if the login has none)"}[field]
+	if what == "" {
+		what = field
+	}
+	return Ask{
+		Title:  "Context Circuit: " + env + " test vault",
+		Text:   fmt.Sprintf("Type the %s for %s in %s.\n\nFor: %s\n\nUse a test account only. It is stored encrypted and is not shown in the chat.", what, name, env, strings.Join(strings.Fields(e.For), " ")),
+		Hidden: field != "user",
+	}
+}
+
 func vaultSet(c *ctx, args []string) (*Result, error) {
 	if len(args) < 2 || strings.HasPrefix(args[0], "-") || strings.HasPrefix(args[1], "-") {
 		return nil, usage("name the environment and the entry")
@@ -264,6 +338,7 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 	envName, name := args[0], args[1]
 	fs := c.flags("vault set")
 	field := fs.String("field", "", "")
+	window := fs.Bool("window", false, "")
 	if err := parse(fs, args[2:]); err != nil {
 		return nil, err
 	}
@@ -293,18 +368,12 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 		}
 		fields = []string{*field}
 	}
-	unlock, err := c.w.Lock()
-	if err != nil {
+	// A vault this member cannot open is said before they type anything, and
+	// nothing is locked while they do.
+	if _, err := openVault(c, envName); err != nil {
 		return nil, err
 	}
-	defer unlock()
-	s, err := openVault(c, envName)
-	if err != nil {
-		return nil, err
-	}
-	if s[name] == nil {
-		s[name] = map[string]string{}
-	}
+	typed := map[string]string{}
 	var stored []string
 	for _, f := range fields {
 		optional := f == "totp"
@@ -312,7 +381,13 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 		if optional {
 			prompt = fmt.Sprintf("%s totp seed (base32, Enter to skip): ", name)
 		}
-		v, err := readSecret(c, prompt)
+		var v string
+		if *window {
+			v, err = c.Window(c.Context, vaultAsk(envName, name, f, entry))
+			v = strings.TrimSpace(v)
+		} else {
+			v, err = readSecret(c, prompt)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -327,8 +402,23 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 				return nil, err
 			}
 		}
-		s[name][f] = v
+		typed[f] = v
 		stored = append(stored, f)
+	}
+	unlock, err := c.w.Lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	s, err := openVault(c, envName)
+	if err != nil {
+		return nil, err
+	}
+	if s[name] == nil {
+		s[name] = map[string]string{}
+	}
+	for f, v := range typed {
+		s[name][f] = v
 	}
 	n, err := sealVault(c, envName, s)
 	if err != nil {
@@ -336,7 +426,7 @@ func vaultSet(c *ctx, args []string) (*Result, error) {
 	}
 	r := &Result{Data: map[string]any{"entry": name, "env": envName, "fields": stored, "members": n}}
 	r.Say("Stored %s for %s in %s, encrypted to %d member(s).", strings.Join(stored, ", "), name, envName, n)
-	save(c, r, "The vault", fmt.Sprintf("vault: set %s in %s", name, envName), []string{vaultRel(envName)})
+	save(c, r, "The vault", fmt.Sprintf("vault: set %s in %s", name, envName), vaultPaths(envName))
 	return r, nil
 }
 
@@ -606,7 +696,7 @@ func vaultRemove(c *ctx, args []string) (*Result, error) {
 		if _, err := sealVault(c, envName, s); err != nil {
 			return nil, err
 		}
-		paths = append(paths, vaultRel(envName))
+		paths = append(paths, vaultPaths(envName)...)
 		r.Say("Removed the stored value of %s in %s.", name, envName)
 	}
 	if *undeclare {
@@ -638,6 +728,9 @@ func vaultRekey(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	defer unlock()
+	if err := freshMembers(c); err != nil {
+		return nil, err
+	}
 	keys, err := recipients(c)
 	if err != nil {
 		return nil, err
@@ -655,14 +748,17 @@ func vaultRekey(c *ctx, args []string) (*Result, error) {
 		if err := vault.Seal(vaultFile(c, e.Name), s, keys); err != nil {
 			return nil, err
 		}
-		paths = append(paths, vaultRel(e.Name))
+		if err := writeKeys(c, e.Name, keys); err != nil {
+			return nil, err
+		}
+		paths = append(paths, vaultPaths(e.Name)...)
 	}
 	if len(paths) == 0 {
 		r.Say("No vault files yet.")
 		return r, nil
 	}
 	sort.Strings(paths)
-	r.Say("Re-encrypted %s to %d member key(s).", strings.Join(paths, ", "), len(keys))
+	r.Say("Re-encrypted the test secrets of %s to %d member key(s).", strings.Join(envNames(paths), ", "), len(keys))
 	r.Say("If this removed someone's access, change those test passwords and tokens too: they may still hold an older copy.")
 	save(c, r, "The vault", "vault: rekey", paths)
 	return r, nil
@@ -680,6 +776,9 @@ func vaultFindings(c *ctx) []Finding {
 			continue
 		}
 		found = true
+		if ids := waiting(c, e.Name); len(ids) > 0 {
+			res = append(res, Finding{Kind: "warn", Subject: e.Name, Text: strings.Join(ids, ", ") + " cannot open the test secrets yet", Settle: "offer to let them in: vault rekey, by any member who can open them"})
+		}
 		s, err := openVault(c, e.Name)
 		if err != nil {
 			res = append(res, Finding{Kind: "warn", Subject: vaultRel(e.Name), Text: err.Error()})
@@ -687,7 +786,7 @@ func vaultFindings(c *ctx) []Finding {
 		}
 		for _, n := range ws.SortedKeys(e.Vault) {
 			if len(s[n]) == 0 {
-				res = append(res, Finding{Kind: "warn", Subject: e.Name, Text: fmt.Sprintf("vault entry %s has no value", n), Settle: fmt.Sprintf("a member runs vault set %s %s in their own terminal", e.Name, n)})
+				res = append(res, Finding{Kind: "warn", Subject: e.Name, Text: fmt.Sprintf("vault entry %s has no value", n), Settle: fmt.Sprintf("offer to open a window for it: vault set %s %s --window", e.Name, n)})
 			}
 		}
 		for _, n := range ws.SortedKeys(s) {
@@ -703,7 +802,7 @@ func vaultFindings(c *ctx) []Finding {
 	}
 	for _, id := range ws.SortedKeys(ms) {
 		if ms[id].VaultKey == "" {
-			res = append(res, Finding{Kind: "warn", Subject: id, Text: "has no vault key, so cannot use the test secrets", Settle: "they run vault key, then someone with access runs vault rekey"})
+			res = append(res, Finding{Kind: "warn", Subject: id, Text: "has no vault key, so cannot use the test secrets", Settle: "their agent makes one with vault key on their computer, on their yes; then a member who can open the secrets lets them in"})
 		}
 	}
 	if len(values) > 0 && gitx.IsRepo(c.w.Root) {
@@ -718,4 +817,35 @@ func vaultFindings(c *ctx) []Finding {
 		}
 	}
 	return res
+}
+
+// envNames turns vault paths back into environment names.
+func envNames(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if n, ok := strings.CutSuffix(strings.TrimPrefix(p, "vault/"), ".age"); ok {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// vaultWaitLine says, in status, who is waiting for test secrets this member
+// can let them into.
+func vaultWaitLine(c *ctx) string {
+	var parts []string
+	for _, e := range c.w.Config.TestEnvs() {
+		ids := waiting(c, e.Name)
+		if len(ids) == 0 {
+			continue
+		}
+		if _, err := openVault(c, e.Name); err != nil {
+			continue
+		}
+		parts = append(parts, strings.Join(ids, ", ")+" in "+e.Name)
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "Waiting for the test secrets: " + strings.Join(parts, "; ") + ". You can let them in (vault rekey)."
 }

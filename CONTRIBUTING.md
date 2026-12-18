@@ -185,9 +185,11 @@ the finding, not the test.
 
 ## Making a change
 
-- Edit the source trees, not a generated workspace. `scripts/release-manifest.txt`
-  maps every shipped file to its destination; keep it and `assets.go` consistent
-  with anything you add or remove.
+- Edit the source trees, not a generated workspace. `scripts/release-manifest-v3.txt`
+  maps every shipped file to its destination; keep it consistent with anything
+  you add or remove under `product/v3/`.
+- After changing a command, regenerate its reference with
+  `go run ./cmd/context-circuit help > product/v3/docs/commands.md`.
 - Preserve unrelated working-tree changes.
 - Use `type(scope): imperative subject` for commit subjects, with the changed
   component as the scope. Describe what the change decides, not only what it
@@ -195,8 +197,20 @@ the finding, not the test.
 
 ## Source layout and ownership
 
-Maintain v2 directly on the active branch under AGENTS.md. The user's request
+Maintain the source directly on the active branch under AGENTS.md. The user's request
 defines the change. Product instructions apply only to generated workspaces.
+
+- product/v3/: everything a 3.x workspace receives: AGENTS.md.in, docs/, skills/,
+  launcher/ (with the installers), host/ and template/; its README.md is the
+  published guide.
+- internal/cc/: the 3.x CLI. app/ holds the commands, ws/ the files, where/ the
+  state of each environment, forge/ GitHub and GitLab, vault/ the test secrets.
+- assets_v3.go, scripts/release-manifest-v3.txt: the 3.x workspace a CLI holds.
+
+The entries below that name product/ outside v3/, template/, internal/cli/ or
+scripts/release-manifest.txt are the 2.6 line. A 3.x CLI still runs those
+commands in a workspace on 2.6, and both lines share internal/workspace/ for
+extensions, roles, dispatch, locking and runtime reuse.
 
 - product/AGENTS.md.in: shared agent behavior and responsibility boundaries.
 - product/docs/: workspace files, agent-facing commands, and worktree guidance.

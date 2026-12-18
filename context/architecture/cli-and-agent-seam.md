@@ -1,81 +1,64 @@
 # The CLI and agent seam
 
-The division that defines v2.
+The division the product is built on.
 
 > Anything that must happen identically every time belongs to the CLI.
 > Anything requiring interpretation belongs to the agent, in the conversation,
 > where a person can see it.
 
-Neither side crosses. The CLI does not interpret; the agent does not hand-roll
-what the CLI owns — it does not invent a number, improvise a branch name where
-preparation has a convention, or decide work is complete because it looks
-complete.
+Neither side crosses. The CLI does not interpret; the agent does not improvise
+what the CLI owns, such as a branch name, a plan's number, or whether a change
+is running.
 
 ## What the CLI owns
 
 | Concern | Owner |
 | --- | --- |
-| Identity, record creation and notes | `context-circuit-source@internal/workspace/records.go` |
-| Per-member ID files, reservations, and the split of the shared one | `context-circuit-source@internal/workspace/ids.go` |
-| Workspace and member records, local bindings | `context-circuit-source@internal/workspace/workspace.go` |
-| Repository connect, clone, init, base, relate, fetch | `context-circuit-source@internal/workspace/repositories.go` |
-| Git state inspection and the diagnostic | `context-circuit-source@internal/workspace/inspect.go` |
-| Mounted knowledge the workspace does not own | `context-circuit-source@internal/workspace/knowledge.go` |
-| Reading a note's reviewed date against the code it anchors to | `context-circuit-source@internal/workspace/review.go` |
-| Worktree preparation, listing, move, repair, pruning of stale associations, removal | `context-circuit-source@internal/workspace/worktrees.go` |
-| Ignored runtime reuse and filesystem cloning | `context-circuit-source@internal/workspace/reuse.go`, `internal/cow/` |
-| Execution order derivation | `context-circuit-source@internal/workspace/order.go` |
-| Role settings, native role files, dispatch specifications | `context-circuit-source@internal/workspace/agents.go` |
-| Seed embedding and materialization | `context-circuit-source@assets.go` |
+| Commands, refusals and the decision each stage ends with | `context-circuit-source@internal/cc/app/` |
+| Workspace, member, task and plan files | `context-circuit-source@internal/cc/ws/` |
+| Where each plan is, from Git and the forge | `context-circuit-source@internal/cc/where/` |
+| Requests and pipelines, through the member's own login | `context-circuit-source@internal/cc/forge/` |
+| Git calls, with inherited repository variables stripped | `context-circuit-source@internal/cc/gitx/` |
+| Test secrets | `context-circuit-source@internal/cc/vault/` |
+| Extensions, roles, dispatch and locking, shared with 2.6 | `context-circuit-source@internal/workspace/` |
+| Runtime reuse by filesystem cloning | `context-circuit-source@internal/cow/` |
+| The blank workspace it holds | `context-circuit-source@assets_v3.go` |
 
 ## What it refuses
 
 The refusals are the product boundary, not gaps waiting to be filled:
 
-- It holds no model credentials and calls no model API.
-- It launches nothing. A dispatch specification returns a flag saying a launch
-  is still required, and is never evidence that an agent ran or finished.
-- It runs no application setup and executes no plan.
-- It never commits, pushes, opens a pull request, merges, deploys, or deletes a
-  branch. It supplies the repository, branch, and base facts that ordinary Git
-  and provider tools act on.
-- Its approval and completion operations *record* a decision a person already
-  made rather than constituting one.
-- Its diagnostic reports and exits, and nothing waits on it.
-- It never edits a mounted knowledge repository, and never merges, rebases,
-  resets, or discards one to make a sync succeed.
+- It calls no model and holds no model credential.
+- It launches no agent. A dispatch brief says a launch is still required and is
+  never evidence that one ran.
+- In a code repository it creates branches and working copies for a task. It
+  never commits work there and never pushes.
+- It never opens, merges or closes a request, and never deploys. It returns the
+  request to open and the agent opens it.
+- The only push it makes is of workspace records, under the member's own
+  consent.
+- A confirmation, an approval and a decision are recorded from a person's words.
 
-The shipped help text carries these refusals verbatim, so they are visible to
-whoever is about to use the tool.
+Replaying a plan after a squash is the one place it writes commits to a code
+branch: the same changes, put on top of what landed, on a branch made for that
+environment.
 
-Naming the remedy is not a crossing. Every diagnostic finding carries the
-command, edit, or decision that discharges it, which reads like judgment and is
-not: the remedy is fixed by the fault, and where no fixed remedy exists the
-finding says a person is needed and stops rather than guessing. The same holds
-for a stale reviewed date — the CLI counts the commits under a note's anchors,
-and whether the note is now wrong is the reader's call.
+Naming what would settle a refusal is not a crossing. The remedy is fixed by the
+fault, and where no fixed remedy exists the CLI says a person is needed.
 
 ## What the agent owns
 
-Everything interpretive, and the list is long precisely because the CLI's is
-short. Understanding the request. Retrieving the right knowledge. Writing an
-intent's goal and success criteria. Deciding which repositories a change
-touches. Reading real code and writing plans. Choosing whether isolation is
-warranted, and finishing the environment setup a reuse report left open.
-Deciding what to delegate, launching it, and integrating what comes back.
-Running and interpreting checks. Judging which durable knowledge a completed
-plan changed. Asking for authorization wherever a person decides.
+Understanding the request and choosing what to ask. Writing the goal, the
+criteria, the plans and the knowledge. Reading code, implementing, running and
+interpreting checks. Opening requests, and merging where an environment allows
+it. Turning each stage's next block into one plain question.
 
-It also owns the honesty obligations that cannot be compiled in: reporting what
-was implemented, tested, and left uncertain; distinguishing a written role file
-from a loaded one; and never calling its own inspection an independent review.
+It also owns the honesty that cannot be compiled in: saying what was tested and
+what was not, which criterion the person has to check, and never calling its own
+inspection an independent review.
 
 ## Why a compiled CLI
 
-The predecessor was a large POSIX shell runtime. It forced Windows users through
-WSL, edited structured records as text, had no practical test story, and grew as
-one file with every capability — it was the ceiling on the product. Go supplies
-one static binary per platform with no runtime to install, cross-compilation to
-six targets from one machine, native access to the per-platform cloning calls
-that environment reuse needs, and tests that establish file and Git behavior in
-disposable fixtures.
+One static binary per platform needs no runtime, cross-compiles to six targets,
+reaches each platform's native cloning call, and has tests that use real files
+and real Git. The shell runtime it replaced offered none of that.

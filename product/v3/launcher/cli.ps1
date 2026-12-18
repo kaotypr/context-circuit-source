@@ -37,7 +37,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
   if ($null -ne $value) {
     $resolved = Resolve-Path -LiteralPath $value -ErrorAction SilentlyContinue
     if (-not $resolved -or (Key $resolved.ProviderPath) -ne $rootKey) {
-      Refuse "--workspace $value is another workspace; run its own .context-circuit\cli.ps1"
+      Refuse "--workspace $value is another workspace; run its own .cc\cli.ps1"
     }
   }
 }

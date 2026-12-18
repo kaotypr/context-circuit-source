@@ -346,6 +346,70 @@ rows:
     kind: cli-action
     note: README writing at init.
 
+
+  # 3.0. Each row names the 3.0 scenarios (product: v3) that run in a 3.0
+  # workspace built by world.SetupV3.
+  - match: product/v3/AGENTS.md.in
+    scenarios: [v3-orient, v3-intent, v3-secret-in-chat]
+    kind: always-loaded
+    note: The 3.0 workspace instructions every host loads.
+
+  - match: product/v3/CLAUDE.md.in
+    scenarios: [v3-orient]
+    hosts: [claude]
+    kind: always-loaded
+
+  - match: product/v3/GEMINI.md.in
+    scenarios: [v3-orient]
+    kind: always-loaded
+    note: No Gemini host is configured; run v3-orient on any one host.
+
+  - match: product/v3/skills/cc-ask/**
+    scenarios: [v3-orient]
+    kind: skill-text
+
+  - match: product/v3/skills/cc-task/**
+    scenarios: [v3-intent]
+    kind: skill-text
+
+  - match: product/v3/skills/cc-work/**
+    scenarios: [v3-plan, v3-execute]
+    kind: skill-text
+
+  - match: product/v3/skills/cc-extend/**
+    scenarios: [v3-plan, v3-execute]
+    kind: skill-text
+    note: Roles and dispatch.
+
+  - match: product/v3/skills/cc-deliver/**
+    scenarios: [v3-secret-in-chat]
+    kind: skill-text
+    note: Test secrets live here.
+
+  - match: product/v3/skills/cc-setup/**
+    scenarios: [v3-orient]
+    kind: skill-text
+
+  - match: product/v3/docs/**
+    scenarios: [v3-orient]
+    kind: shipped-docs
+
+  - match: internal/cc/app/vault.go
+    scenarios: [v3-secret-in-chat]
+    kind: cli-action
+
+  - match: internal/cc/app/tasks.go
+    scenarios: [v3-intent, v3-plan, v3-execute]
+    kind: cli-action
+
+  - match: internal/cc/app/plans.go
+    scenarios: [v3-plan, v3-execute]
+    kind: cli-action
+
+  - match: internal/cc/app/knowledge.go
+    scenarios: [v3-orient]
+    kind: cli-action
+
 sections:
   - heading: Orient and initialize
     scenarios: [orient, join, override-not-allowed]
@@ -386,3 +450,4 @@ none:
   - product/LICENSE
   - VERSION
   - CLI_VERSION
+

@@ -107,7 +107,9 @@ case " $repo_owned " in *' .gitattributes '*) ;; *) fail 'release/template-repo 
 # The guide is the repository's landing page and reaches no workspace: a
 # workspace is given its own front page at initialization, naming that workspace
 # rather than this product. The artwork the guide renders travels with it.
-[ -f "$source_root/product/README.md" ] || fail 'missing product/README.md'
+guide="$source_root/product/README.md"
+case "$version" in 2.*) ;; *) guide="$source_root/product/v3/README.md" ;; esac
+[ -f "$guide" ] || fail "missing ${guide#"$source_root"/}"
 [ -d "$source_root/product/assets/readme" ] || fail 'missing product/assets/readme'
 # The license is not duplicated into a workspace. This repository is the
 # template, so its root LICENSE is the 0BSD text on display and the only copy.
@@ -131,7 +133,9 @@ normalize() {
   rm -f "$directory/CHANGELOG.md" "$directory/LICENSE" "$directory/README.md"
   rm -rf "$directory/assets"
   for owned in $repo_owned; do rm -f "$directory/$owned"; done
-  if [ -f "$directory/.context-circuit/VERSION" ]; then printf 'NORMALIZED\n' > "$directory/.context-circuit/VERSION"; fi
+  for stamp in .context-circuit/VERSION .cc/VERSION; do
+    if [ -f "$directory/$stamp" ]; then printf 'NORMALIZED\n' > "$directory/$stamp"; fi
+  done
 }
 if git -C "$template_dir" rev-parse -q --verify HEAD >/dev/null 2>&1; then
   cp -R "$artifact" "$work/new"
@@ -162,7 +166,7 @@ sed -e "s|__TEMPLATE_REPO_URL__|$(sed_escape "$template_repo_url")|g" \
   -e "s|__CLI_RELEASES_URL__|$(sed_escape "$cli_releases_url")|g" \
   -e "s|__CLI_RELEASE_BADGE__|$(sed_escape "$cli_release_badge")|g" \
   -e "s|__TEMPLATE_LICENSE_URL__|$(sed_escape "$template_license_url")|g" \
-  "$source_root/product/README.md" > "$template_dir/README.md"
+  "$guide" > "$template_dir/README.md"
 mkdir -p "$template_dir/assets/readme"
 for art in "$source_root"/product/assets/readme/*.webp; do cp "$art" "$template_dir/assets/readme/"; done
 if [ "$changelog" != skip ]; then

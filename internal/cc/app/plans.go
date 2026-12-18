@@ -125,6 +125,7 @@ func taskPlan(c *ctx, args []string) (*Result, error) {
 	ov := overlaps(c, t)
 	r.Data = map[string]any{"plans": t.Plans, "waves": w, "overlaps": ov}
 	saveTask(c, r, t, "task: plan "+t.Name.String())
+	c.agentPoints(r, t, nil, "after plan")
 	if len(ov) > 0 {
 		for _, o := range ov {
 			r.Say("Overlap: %s (%s) also changes %s.", o.Task, o.Who, strings.Join(o.Shared, ", "))
@@ -190,15 +191,15 @@ func checkSpec(c *ctx, s *planSpec) error {
 		}
 		for _, o := range p.Outside {
 			if o.ID == "" || o.What == "" || o.Owner == "" {
-				return fmt.Errorf("plan %s: each step outside the code needs id, what and owner", p.Slug)
+				return fmt.Errorf("plan %s: each item of work outside the code needs id, what and owner", p.Slug)
 			}
 			if outside[o.ID] {
-				return fmt.Errorf("outside step %s is named twice; ids are unique in the task", o.ID)
+				return fmt.Errorf("work outside the code %s is named twice; ids are unique in the task", o.ID)
 			}
 			outside[o.ID] = true
 			for _, e := range o.Envs {
 				if _, ok := c.w.Config.Env(e); !ok {
-					return fmt.Errorf("outside step %s names unknown environment %q", o.ID, e)
+					return fmt.Errorf("work outside the code %s names unknown environment %q", o.ID, e)
 				}
 			}
 		}
@@ -291,7 +292,7 @@ func approvePlan(c *ctx, t *ws.Task, slug, text string) (*Result, error) {
 	if !t.ApprovalCurrent() {
 		return nil, errors.New("the intent is not approved (or changed since approval); a plan is approved after it")
 	}
-	if p.Body == ws.PlanSkeleton(p.Slug) {
+	if p.IsSkeleton() {
 		return nil, fmt.Errorf("plan %s still has the empty skeleton; write it before asking for approval", slug)
 	}
 	me, err := c.w.Active()
@@ -381,6 +382,7 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 	fetched := map[string]bool{}
 	var prepared []Prepared
 	var held []Held
+	var reuse [][2]string
 	for _, p := range t.Plans {
 		if *only != "" && p.Slug != *only {
 			continue
@@ -435,9 +437,13 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 		if startRef == "" {
 			return nil, fmt.Errorf("%s has no branch %s to start from", repo, startBranch)
 		}
+		fresh := gitx.WorktreeOf(dir, branch) == ""
 		wt, err := ensureWorktree(dir, c.w.Path(".worktrees", t.Name.Member, t.Name.Slug, repo+"--"+p.Slug), branch, startRef)
 		if err != nil {
 			return nil, err
+		}
+		if fresh {
+			reuse = append(reuse, [2]string{dir, wt})
 		}
 		prepared = append(prepared, Prepared{Plan: p.Slug, Unit: p.Unit, Repo: dir, Branch: branch, Start: startBranch, Worktree: wt, Round: round[p.Slug]})
 	}
@@ -461,6 +467,9 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 	for _, p := range prepared {
 		r.Say("  %s: branch %s from %s, working copy %s", p.Plan, p.Branch, p.Start, rel(c, p.Worktree))
 	}
+	for _, pair := range reuse {
+		reuseRuntime(c, r, pair[0], pair[1], "auto")
+	}
 	for _, h := range held {
 		r.Say("  %s is not started: %s.", h.Plan, h.Why)
 	}
@@ -471,6 +480,9 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 		r.Say("Push each branch after committing, so the work survives a fresh session.")
 	}
 	saveTask(c, r, t, "task: start "+t.Name.String())
+	for _, p := range prepared {
+		c.agentPoints(r, t, t.Plan(p.Plan), "before work", "after work", "before review", "after review")
+	}
 	return r, nil
 }
 

@@ -28,18 +28,18 @@ Owns this checkout and decides what reaches a workspace.
 
 ## [Two products and their version lines](../product/two-products-and-versioning.md)
 
-1. **As a maintainer, I want the template and the CLI to version
-   independently,** so that a workspace can pin one without being dragged by the
-   other's release cadence.
+1. **As a maintainer, I want a workspace to take a new version as one reviewed
+   commit that keeps its edits,** so that upgrading is a decision a team makes
+   rather than something that happens to it.
 2. **As a maintainer, I want the embedded seed checked against the manifest,**
    so that the blank workspace inside the binary cannot quietly diverge from the
    one in the tree.
 
 Owner:
 
-- `context-circuit-source@scripts/release-manifest.txt` — the mapping this actor
+- `context-circuit-source@scripts/release-manifest-v3.txt` — the mapping this actor
   reads to know what ships.
 - `context-circuit-source@scripts/` — the build, the checks, and the explicitly
   invoked publication.
-- `context-circuit-source@internal/cli/documentation_test.go` — the coupling
-  between a command and its reference.
+- `context-circuit-source@internal/cc/app/template_test.go` — the budget and the
+  coupling between a command and its reference.

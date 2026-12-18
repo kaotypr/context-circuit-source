@@ -1,6 +1,6 @@
 ---
 name: cc-setup
-description: Create a workspace, join one, install or upgrade the pinned CLI, connect repositories with their services and live branches, declare environments and the production gate, and migrate a 2.6 workspace.
+description: Create a workspace, join one, install or upgrade the pinned CLI, borrow another team's knowledge, connect repositories with their services and live branches, declare environments and the production gate, and migrate a 2.6 workspace.
 ---
 
 # Setup
@@ -29,8 +29,9 @@ No admin rights are needed. Install for the agent's own OS and architecture.
 5. Test environments: `env add NAME --branch B --deploy JOB --try URL
    --accounts REF`. On the first one, offer the production gate (`env set
    production --after NAME`, suggested yes). Offer to declare the test
-   accounts and tokens checks need (`vault declare`); the maintainer runs
-   `vault key` and `vault set` in their own terminal.
+   accounts and tokens checks need (`vault declare`); on a yes, run
+   `vault key` yourself (it prints no secret), then offer a window for each
+   value: `vault set ENV NAME --window` (cc-deliver, Test secrets).
 6. Who may release: default the maintainers; `release set` to change it.
 7. Offer to write production notes from what is live.
 8. `env check` must pass. Tell the maintainer to protect each production
@@ -41,15 +42,47 @@ deploy watching.
 
 ## Joining
 
-The person needs their own GitHub or GitLab access. Clone the workspace,
+The person needs their own GitHub or GitLab access. If `gh` or `glab` is not
+signed in, start `gh auth login --web` (or `glab auth login`) yourself and tell
+them to finish it in the browser window that opens. Clone the workspace,
 install the pinned CLI, then `join MEMBER`: it saves their own gh or glab
 login in their member file. Ask the sharing question it returns, in their
-language. If the workspace has a vault, they run `vault key` and ask a
-teammate to run `vault rekey`. Code repositories are cloned only when a task needs them.
+language. If `join` says the workspace has test secrets, offer to make this
+computer's vault key (`vault key`), then tell them a teammate's agent will let
+them in. Code repositories are cloned only when a task needs them.
+
+After joining on any machine, `agent setup` writes the role definitions and
+extension skills, when the workspace uses them.
+
+## Borrowed knowledge
+
+`borrow add --id ID --url URL` reads another team's knowledge repository
+here. It is recorded for everyone and cloned read-only; `ask` searches it and
+`sync` keeps it current. On a teammate's computer that lacks it, their agent
+runs `borrow clone --id ID`.
+Quote it as theirs, never copy it into this workspace's notes, and never
+commit in it.
+
+## A newer 3.x
+
+`upgrade --to VERSION` previews. If that CLI is not installed, the refusal
+names the install command. On yes, `--confirm` makes one commit on branch
+`cc-upgrade-VERSION` for the team to review. Files the workspace edited are
+kept and listed: bring the new text into those by hand on the same branch.
+After the merge each member's agent pulls and installs that version when the
+launcher asks for it.
+
+## A moved workspace
+
+If a workspace or checkout was moved and working copies stop responding, offer
+`worktree repair`.
 
 ## From 2.6
 
 On a clean, pulled 2.6 workspace: `migrate` previews; on yes, `migrate
 --confirm` makes one commit on branch `cc-migrate-3.0.0`. Ask once whether
 `context/` described production, listing the notes it names. The team reviews
-and merges it as one workspace request; then each member installs 3.0.0.
+and merges it as one workspace request; then each member's agent installs
+3.0.0 and runs `join` once on that computer.
+(`upgrade` does the same there.) Role settings, extensions and borrowed
+knowledge come along; scripts of extensions ask to be allowed again.

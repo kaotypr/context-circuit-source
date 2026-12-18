@@ -14,6 +14,7 @@ status by hand.
 | `knowledge/<env>/` | one difference file per task there and not yet live |
 | `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ |
 | `.cc/` | shipped by the template: skills, docs, launcher, installers, CLI_VERSION |
+| `extensions.yaml`, `roles.yaml` | optional: extra work around a stage, and the model each agent role uses |
 | `.local/` | this machine only: active member, checkouts, claims, forge cache |
 
 A task made with `task new --local` keeps its records on this machine: they
@@ -22,7 +23,8 @@ task is claimed by the conversation working on it, named by `CC_SESSION` or
 the host's own conversation id; a host that gives none makes the machine one
 conversation.
 
-A plan is one repository step with one branch and one request per environment:
+A plan covers one repository, or one service of it, and lists its steps in
+order. It has one branch and one request per environment:
 `plans/NN-<repo>--<plan>.md`, branch `cc/<member>/<task>--<plan>`. Its `after`
 line names the plans that must come first; the CLI numbers the files from it,
 and plans that can run together share a number. A repository may appear twice
@@ -50,12 +52,29 @@ test recorded with `task evidence` for the same commits (shown as "confirmed
 protection is the hard stop; who may ask for production is
 `release_to_production`; a person always merges production.
 
+Each plan is worked on in its own working copy under `.worktrees/`, with the
+repository's installed dependencies and environment files carried over where the
+filesystem can clone them. `clean` removes a finished task's working copies and
+local branches after a preview, and keeps anything not committed or not online.
+
+An extension adds instructions or scripts before or after a stage, and may add
+agent roles and skills. It cannot change approval, outward actions or the ban on
+secrets, and its scripts run only after each member allows that exact version.
+Borrowed knowledge is another team's repository, read here and never written.
+
+`upgrade` moves the workspace to a newer version in one commit on its own
+branch. `.cc/MANIFEST` records the shipped files, so a file this workspace
+edited is kept and named, not overwritten.
+
 Test secrets (logins, tokens, 2FA seeds) are declared per test environment in
 `workspace.yaml` and stored in `vault/<env>.age`, encrypted with age to every
 member's public key (`vault_key` in their member file). Each private key stays
-on its own machine, outside the workspace. A member types a value into their
-own terminal with `vault set`; the agent uses it through `vault run`, which
+on its own machine, outside the workspace. A member types a value into a
+password window the agent opens on their computer (`vault set --window`), so
+it never enters the chat; the agent uses it through `vault run`, which
 passes it as `CC_<NAME>_<FIELD>` and masks it in the output, and reads it
 itself only where the environment sets `reveal: allow`. Production has no
-vault. A new member runs `vault key`, and someone with access runs `vault
-rekey`.
+vault. For a new member the agent makes a key on their computer (`vault key`);
+`vault/<env>.keys` records who each file is encrypted to, so the next
+teammate with access is told by `status` and `check` and their agent offers to
+let them in (`vault rekey`). Nobody types a command.

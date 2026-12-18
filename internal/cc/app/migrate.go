@@ -96,7 +96,7 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	if isRepo && !gitx.Clean(root) {
 		return nil, errors.New("the workspace has uncommitted changes; commit or put them aside, pull, and run migrate again")
 	}
-	plan, err := planMigration(root, &old, *author)
+	plan, err := planMigration(root, &old, *author, c.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -114,6 +114,12 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	if len(plan.unconfirmed) > 0 {
 		r.Say("These notes keep their reviewed date, because the repository they describe is not cloned under repositories/ to find the production commit at that date; the next fold or knowledge check replaces it:")
 		for _, s := range plan.unconfirmed {
+			r.Say("  %s", s)
+		}
+	}
+	if len(plan.edited) > 0 {
+		r.Say("These files differ from the 2.6 template, so they may hold the team's own text, which this commit replaces or removes; carry it over into the 3.0 files. A workspace made from an older 2.x template lists files nobody edited too:")
+		for _, s := range plan.edited {
 			r.Say("  %s", s)
 		}
 	}
@@ -149,7 +155,7 @@ func migrate(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	r.Say("Done: one commit on branch cc-migrate-3.0.0. Open a workspace request for the team to review; rollback is reverting that commit and reinstalling 2.6.")
-	r.Say("After it is merged, everyone pulls and runs join MEMBER once on each machine: 3.0 keeps who you are in .local/, which a pull does not bring.")
+	r.Say("After it is merged, each member's agent pulls, installs 3.0 and runs join MEMBER once on each computer: 3.0 keeps who you are in .local/, which a pull does not bring.")
 	r.Next = &Next{Offer: "Add a test environment now, and turn on the production gate?", Options: []Option{{Label: "Yes", Covers: "env add, then env set production --after"}, {Label: "Later"}}}
 	return r, nil
 }
@@ -159,16 +165,63 @@ type migration struct {
 	suspect     []string
 	unconfirmed []string    // notes whose reviewed date found no production commit
 	review      []string    // files outside the template that mention 2.6 paths
+	edited      []string    // 2.6 template files that differ from it and are replaced or removed
 	moves       [][2]string // git mv from, to
 	writes      map[string][]byte
 	removes     []string
+	ignore      []string // .gitignore lines of the template
+}
+
+// ignoreLines are the patterns of a .gitignore.
+func ignoreLines(b []byte) []string {
+	var out []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "#") {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// oldRoles reads 2.6 role settings (host, then role) as roles.yaml has them
+// (role, then host). A setting that only inherits says nothing, so it is left
+// out.
+func oldRoles(path string) (map[string]any, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil
+	}
+	var old struct {
+		Hosts map[string]map[string]struct {
+			Model  string `yaml:"model"`
+			Effort string `yaml:"effort"`
+		} `yaml:"hosts"`
+	}
+	if err := yaml.Unmarshal(b, &old); err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	roles := map[string]any{}
+	for host, settings := range old.Hosts {
+		for role, v := range settings {
+			if orInherit(v.Model) == "inherit" && orInherit(v.Effort) == "inherit" {
+				continue
+			}
+			hosts, _ := roles[role].(map[string]any)
+			if hosts == nil {
+				hosts = map[string]any{}
+				roles[role] = hosts
+			}
+			hosts[host] = map[string]any{"model": orInherit(v.Model), "effort": orInherit(v.Effort)}
+		}
+	}
+	return roles, nil
 }
 
 func (m *migration) say(format string, a ...any) {
 	m.steps = append(m.steps, Step{What: fmt.Sprintf(format, a...)})
 }
 
-func planMigration(root string, old *v2Config, author string) (*migration, error) {
+func planMigration(root string, old *v2Config, author, cli string) (*migration, error) {
 	m := &migration{writes: map[string][]byte{}}
 	cfg := ws.NewConfig(old.Name, old.Purpose)
 	cfg.WorkspaceRepository = old.WorkspaceRepository
@@ -183,8 +236,12 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		return nil, err
 	}
 	m.writes["workspace.yaml"] = data
+	roles, err := oldRoles(filepath.Join(root, ".context-circuit", "role-tiering.yaml"))
+	if err != nil {
+		return nil, err
+	}
 	m.say("workspace.yaml: schema 3 to 4, with production only; each repository's default branch is its production branch")
-	v3files, err := assets.V3Files()
+	v3files, err := assets.V3Files(cli)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +264,20 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 		m.writes[p] = b
 	}
 	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .cc/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")
-	m.say("the CLI pin moves to 3.0.0 in .cc/CLI_VERSION; .context-circuit/CLI_VERSION stays on purpose with the same pin, so a 2.6 CLI refuses this workspace and names 3.0.0 to install")
+	if len(roles) > 0 {
+		b, err := yaml.Marshal(map[string]any{"roles": roles})
+		if err != nil {
+			return nil, err
+		}
+		m.writes[rolesFile] = append([]byte("# Roles shared by the team. Personal overrides live in .local/.\n"), b...)
+		m.say("the team's agent role settings move from .context-circuit/role-tiering.yaml to %s", rolesFile)
+	}
+	if _, err := os.Stat(filepath.Join(root, extensionsFile)); err == nil {
+		m.say("%s stays as it is: an extension written for 2.6 keeps working, its stage names are read as the 3.0 ones, and its scripts ask to be allowed again on each machine", extensionsFile)
+	}
+	m.ignore = ignoreLines(v3files[".gitignore"])
+	pin := strings.TrimSpace(string(v3files[".cc/CLI_VERSION"]))
+	m.say("the CLI pin moves to %s in .cc/CLI_VERSION; .context-circuit/CLI_VERSION stays on purpose with the same pin, so a 2.6 CLI refuses this workspace and names %s to install", pin, pin)
 	if b, err := os.ReadFile(filepath.Join(root, ".claude", "settings.json")); err == nil {
 		merged, err := mergeClaudeSettings(b, v3files[".claude/settings.json"])
 		if err != nil {
@@ -459,7 +529,34 @@ func planMigration(root string, old *v2Config, author string) (*migration, error
 	m.say(".context-circuit/ids is removed; member.local.yaml and repositories.local.yaml move to .local/ on each machine")
 	m.say("in-flight cc/<plan>/<repo> branches stay where they are and are recorded on their plan")
 	m.review = filesToReview(root, m, v3files)
+	m.edited = editedTemplateFiles(root, m, old26)
 	return m, nil
+}
+
+// editedTemplateFiles are the 2.6 template files that differ from the 2.6
+// template and that the migration replaces or removes, so the team can carry
+// its own text over. Files it merges keep the workspace's entries and are left
+// out.
+func editedTemplateFiles(root string, m *migration, old26 map[string][]byte) []string {
+	removed := map[string]bool{}
+	for _, p := range m.removes {
+		removed[p] = true
+	}
+	var out []string
+	for _, p := range keys(old26) {
+		if p == ".claude/settings.json" || p == ".tembiter/config.json" {
+			continue
+		}
+		if _, written := m.writes[p]; !written && !removed[p] {
+			continue
+		}
+		cur, err := os.ReadFile(filepath.Join(root, p))
+		if err != nil || bytes.Equal(cur, old26[p]) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // oldPathMention matches a mention of a 2.6 workspace path.
@@ -775,11 +872,11 @@ func (m *migration) apply(root string, isRepo bool) error {
 	}
 	if b, err := os.ReadFile(filepath.Join(root, "repositories.local.yaml")); err == nil {
 		var bind struct {
-			Bindings map[string]struct {
-				Path string `yaml:"path"`
-			} `yaml:"bindings"`
+			Bindings  map[string]ws.LocalRepo `yaml:"bindings"`
+			Knowledge map[string]ws.LocalRepo `yaml:"knowledge"`
 		}
 		_ = yaml.Unmarshal(b, &bind)
+		local.Knowledge = bind.Knowledge
 		for id, bnd := range bind.Bindings {
 			if local.Repositories == nil {
 				local.Repositories = map[string]ws.LocalRepo{}
@@ -787,23 +884,17 @@ func (m *migration) apply(root string, isRepo bool) error {
 			local.Repositories[id] = ws.LocalRepo{Path: bnd.Path}
 		}
 	}
+	if mine, err := oldRoles(filepath.Join(root, ".context-circuit", "role-tiering.local.yaml")); err == nil && len(mine) > 0 {
+		local.Roles = mine
+	}
 	lb, _ := yaml.Marshal(local)
 	if err := ws.WriteFile(filepath.Join(root, ".local", "local.yaml"), lb); err != nil {
 		return err
 	}
 	gi := filepath.Join(root, ".gitignore")
 	cur, _ := os.ReadFile(gi)
-	add := ""
-	for _, line := range []string{".local/", ".worktrees/", "repositories/"} {
-		if !bytes.Contains(cur, []byte(line)) {
-			add += line + "\n"
-		}
-	}
-	if add != "" {
-		if len(cur) > 0 && !bytes.HasSuffix(cur, []byte("\n")) {
-			add = "\n" + add
-		}
-		if err := os.WriteFile(gi, append(cur, []byte(add)...), 0o644); err != nil {
+	if merged := addIgnores(cur, m.ignore); !bytes.Equal(merged, cur) {
+		if err := os.WriteFile(gi, merged, 0o644); err != nil {
 			return err
 		}
 	}
@@ -857,7 +948,7 @@ func migratePlans(root string, cfg *ws.Config, plans []*v2Record) map[string][]b
 			repos = []string{""}
 		}
 		for _, repo := range repos {
-			pl := &ws.Plan{Unit: repo, Was: p.ID, Body: strings.TrimSpace(p.body) + "\n"}
+			pl := &ws.Plan{Unit: repo, Was: p.ID, Body: ws.RenameSteps(strings.TrimSpace(p.body)) + "\n"}
 			slug := p.slug
 			if len(repos) > 1 {
 				slug += "-" + repo

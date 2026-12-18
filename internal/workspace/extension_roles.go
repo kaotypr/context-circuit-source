@@ -21,7 +21,7 @@ func extensionRoleName(extension, id string) string { return "x-" + extension + 
 
 // validateManifestRoles checks the roles and role additions a manifest
 // declares. Their files are checked by loadExtension, which has the folder.
-func validateManifestRoles(m Manifest) error {
+func validateManifestRoles(m Manifest, known []string) error {
 	ids := map[string]bool{}
 	for _, role := range m.Roles {
 		if err := Name(role.ID); err != nil {
@@ -40,8 +40,8 @@ func validateManifestRoles(m Manifest) error {
 			return fmt.Errorf("role %s: access is read-only or edit, not %q", role.ID, role.Access)
 		}
 		for _, stage := range role.Stages {
-			if !slices.Contains(ExtensionStages, stage) {
-				return fmt.Errorf("role %s: unknown stage %q; the stages are %s", role.ID, stage, strings.Join(ExtensionStages, ", "))
+			if !slices.Contains(known, stage) {
+				return fmt.Errorf("role %s: unknown stage %q; the stages are %s", role.ID, stage, strings.Join(known, ", "))
 			}
 		}
 		if role.Like != "" {
@@ -114,8 +114,8 @@ func manifestRoleFiles(m Manifest) []roleFileRef {
 // resolveRole returns the role a name dispatches or configures: a shipped one,
 // or an extension role declared by an extension on for this machine's member.
 func (s *Store) resolveRole(name string) (Role, error) {
-	if r, ok := Roles[name]; ok {
-		return r, nil
+	if _, ok := Roles[name]; ok {
+		return s.shippedRole(name), nil
 	}
 	if !strings.HasPrefix(name, "x-") {
 		return Role{}, fmt.Errorf("unknown agent role: %s", name)
@@ -279,8 +279,12 @@ func dispatchDescription(role, description string) string {
 // `agent dispatch` opens with "# Working directory"; any other prompt means the
 // coordinator spawned the role directly, past the CLI's checks, so the role
 // does nothing and names the command that dispatches it.
-func dispatchGuard(host, role string) string {
-	return "Work only from the brief `agent dispatch` writes for this role. That brief opens with `# Working directory` and states this role's limits. If your prompt does not open that way, read nothing, change nothing, and reply only that the coordinator must run `sh .context-circuit/cli --json agent dispatch --host " + host + " --role " + role + "` from the workspace root, with `--plan` and `--path` for the work, and pass you its `prompt` unmodified."
+func (s *Store) dispatchGuard(host, role string) string {
+	target := "with `--plan` and `--path` for the work"
+	if s.V3 != nil {
+		target = "with `--task`, and `--plan` for work on one plan"
+	}
+	return "Work only from the brief `agent dispatch` writes for this role. That brief opens with `# Working directory` and states this role's limits. If your prompt does not open that way, read nothing, change nothing, and reply only that the coordinator must run `sh " + s.launcher() + " --json agent dispatch --host " + host + " --role " + role + "` from the workspace root, " + target + ", and pass you its `prompt` unmodified."
 }
 
 // extensionRoleLimits is the paragraph every extension role's brief and
@@ -294,10 +298,13 @@ func extensionRoleLimits(r Role) string {
 	return text + " Commit only on the branch this working directory is already on, leave nothing uncommitted when you report, and add no attribution of any kind. Do not edit the plan record."
 }
 
-// roleStages is the stage each dispatched shipped role does, whose
+// roleStage is the stage each dispatched shipped role does, whose
 // instructions its brief carries. An explorer does no stage. An extension role
 // does the stages its manifest declares.
-var roleStages = map[string]string{"planner": "plan", "worker": "implement", "reviewer": "review"}
+func (s *Store) roleStage(role string) (string, bool) {
+	stage, ok := map[string]string{"planner": "plan", "worker": s.workStage(), "reviewer": "review"}[role]
+	return stage, ok
+}
 
 // extensionBrief lists the instruction files for the stages a role is doing,
 // and the additions extensions make to a shipped role, or is empty when the
@@ -310,7 +317,7 @@ func (s *Store) extensionBrief(role string, r Role, repositories []string, addit
 	stages := r.Stages
 	if r.Extension == "" {
 		stages = nil
-		if stage, ok := roleStages[role]; ok {
+		if stage, ok := s.roleStage(role); ok {
 			stages = []string{stage}
 		}
 	}

@@ -164,6 +164,9 @@ func (s *Store) EffectiveAgentSettings() (EffectiveTiering, error) {
 }
 
 func (s *Store) agentTiering() (RoleTiering, []string, error) {
+	if s.V3 != nil {
+		return s.V3.tiering()
+	}
 	var cfg RoleTiering
 	if err := s.YAML(SharedTiering, &cfg); err != nil {
 		return cfg, nil, err
@@ -297,11 +300,11 @@ func agentType(host, role string) string {
 // brief. The description, which the coordinator reads when it picks an agent,
 // says to start it only with that brief; the body opens with a guard for the
 // role itself when a spawn arrives without one.
-func roleFile(host, role string, r Role, setting AgentSetting) (string, []byte, error) {
+func (s *Store) roleFile(host, role string, r Role, setting AgentSetting) (string, []byte, error) {
 	body := r.Instructions
 	description := r.Description
 	if r.Extension != "" {
-		body = dispatchGuard(host, role) + "\n\n" + returnSection(r, nil)
+		body = s.dispatchGuard(host, role) + "\n\n" + returnSection(r, nil)
 		description = dispatchDescription(role, r.Description)
 	}
 	name := agentType(host, role)
@@ -411,7 +414,7 @@ type definitionRole struct {
 func (s *Store) definitionRoles() ([]definitionRole, error) {
 	var roles []definitionRole
 	for _, name := range ShippedRoles {
-		roles = append(roles, definitionRole{name, Roles[name]})
+		roles = append(roles, definitionRole{name, s.shippedRole(name)})
 	}
 	member, _ := s.ActiveMember()
 	extension, err := s.extensionRoles(member)
@@ -424,7 +427,9 @@ func (s *Store) definitionRoles() ([]definitionRole, error) {
 	return roles, nil
 }
 
-func agentInventoryPath(host string) string { return ".context-circuit/local/agents-" + host + ".yaml" }
+func (s *Store) agentInventoryPath(host string) string {
+	return s.localPath("agents-" + host + ".yaml")
+}
 
 // definitions is every definition setup would write for host, by path.
 func (s *Store) definitions(host string) (map[string][]byte, []string, error) {
@@ -439,7 +444,7 @@ func (s *Store) definitions(host string) (map[string][]byte, []string, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		path, content, err := roleFile(host, each.Name, each.Role, setting)
+		path, content, err := s.roleFile(host, each.Name, each.Role, setting)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -463,9 +468,9 @@ func (s *Store) setupHost(host string) (AgentSetup, error) {
 	if err := validHost(host); err != nil {
 		return result, err
 	}
-	inventoryPath := agentInventoryPath(host)
+	inventoryPath := s.agentInventoryPath(host)
 	old := agentInventory{Files: map[string]string{}}
-	if err := s.YAML(inventoryPath, &old); err != nil && !os.IsNotExist(err) {
+	if err := s.readInventory(inventoryPath, &old); err != nil {
 		return result, err
 	}
 	files, paths, err := s.definitions(host)
@@ -573,7 +578,7 @@ func (s *Store) AgentSetupRequired() string {
 	}
 	for _, host := range Hosts {
 		old := agentInventory{Files: map[string]string{}}
-		if err := s.YAML(agentInventoryPath(host), &old); err != nil && !os.IsNotExist(err) {
+		if err := s.readInventory(s.agentInventoryPath(host), &old); err != nil {
 			continue
 		}
 		files, _, err := s.definitions(host)
@@ -809,21 +814,23 @@ func (s *Store) DispatchAgent(host, role, task, directory, plan, intent string, 
 	}
 	prompt += "\n\n" + languageBrief(s.authorLanguage(author))
 	prompt += "\n\n# What to return\n\n" + returnSection(r, additions)
-	definition, _, err := roleFile(host, role, r, setting)
+	definition, _, err := s.roleFile(host, role, r, setting)
 	if err != nil {
 		return Dispatch{}, err
 	}
-	installed := false
-	if resolved, e := s.Path(definition); e == nil {
-		if info, e := os.Stat(resolved); e == nil && info.Mode().IsRegular() {
-			installed = true
+	installed, setup := s.definitionState(host, definition)
+	return Dispatch{host, role, name, setting, work.Root, r.ReadOnly, prompt, true, definition, installed, setup, reportLine(r)}, nil
+}
+
+// definitionState says whether a role's definition is on this machine, and the
+// setup that writes it when it is not.
+func (s *Store) definitionState(host, definition string) (installed bool, setup string) {
+	if resolved, err := s.Path(definition); err == nil {
+		if info, err := os.Stat(resolved); err == nil && info.Mode().IsRegular() {
+			return true, ""
 		}
 	}
-	setup := ""
-	if !installed {
-		setup = s.agentSetupCommand(host)
-	}
-	return Dispatch{host, role, name, setting, work.Root, r.ReadOnly, prompt, true, definition, installed, setup, reportLine(r)}, nil
+	return false, s.agentSetupCommand(host)
 }
 
 // agentSetupCommand names the call that writes a host's role definitions. A
@@ -836,7 +843,7 @@ func (s *Store) agentSetupCommand(host string) string {
 	if host != "" {
 		narrow = " --host " + host
 	}
-	if launcher, err := s.Path(".context-circuit/cli"); err == nil {
+	if launcher, err := s.Path(s.launcher()); err == nil {
 		if info, err := os.Stat(launcher); err == nil && info.Mode().IsRegular() {
 			if runtime.GOOS == "windows" {
 				return "powershell -NoProfile -ExecutionPolicy Bypass -File " + launcher + ".ps1 agent setup" + narrow

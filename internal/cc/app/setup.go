@@ -60,6 +60,7 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		root = c.workspace
 	}
 	root, _ = filepath.Abs(root)
+	var registry map[string]string
 	if data, err := os.ReadFile(filepath.Join(root, "workspace.yaml")); err == nil {
 		cfg, err := ws.ParseConfig(data)
 		if err != nil {
@@ -68,11 +69,14 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		if cfg.Name != "" {
 			return nil, fmt.Errorf("this folder is already the workspace %q", cfg.Name)
 		}
+		// A template published elsewhere names where its CLI comes from.
+		registry = cfg.CLIRegistry
 	}
 	if len(roles) == 0 {
 		roles = multi{"maintainer"}
 	}
 	cfg := ws.NewConfig(*name, *purpose)
+	cfg.CLIRegistry = registry
 	w := &ws.Workspace{Root: root, Config: cfg, Now: c.Now}
 	if err := w.SaveConfig(); err != nil {
 		return nil, err
@@ -80,7 +84,7 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 	if err := w.SaveMember(ws.Member{ID: *member, Name: *memberName, Roles: roles}); err != nil {
 		return nil, err
 	}
-	tmpl, err := assets.V3Files()
+	tmpl, err := assets.V3Files(c.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +96,8 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		if _, err := os.Stat(full); err == nil {
 			continue
 		}
-		if err := ws.WriteFile(full, body); err != nil {
+		if err := writeTemplateFile(root, path, body); err != nil {
 			return nil, err
-		}
-		if strings.HasSuffix(path, "/cli") || strings.HasSuffix(path, ".sh") {
-			_ = os.Chmod(full, 0o755)
 		}
 	}
 	for path, body := range seedFiles() {
@@ -123,10 +124,49 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
+// gitignore is the template's, for a folder that did not start from it.
+func gitignore() string {
+	files, err := assets.V3Files("")
+	if err != nil {
+		return ".local/\nrepositories/\n.worktrees/\n"
+	}
+	return string(files[".gitignore"])
+}
+
+// untrackedInitFiles are the files init wrote that Git does not have yet, so
+// the first save shares the new workspace whole. A file someone already
+// committed, and maybe edited, is left to them.
+func untrackedInitFiles(c *ctx) []string {
+	if !gitx.IsRepo(c.w.Root) {
+		return nil
+	}
+	out, err := gitx.Run(c.w.Root, "ls-files", "--others", "--exclude-standard")
+	if err != nil {
+		return nil
+	}
+	wrote := map[string]bool{"workspace.yaml": true}
+	for p := range seedFiles() {
+		wrote[p] = true
+	}
+	if tmpl, err := assets.V3Files(c.Version); err == nil {
+		for p := range tmpl {
+			wrote[p] = true
+		}
+	}
+	var paths []string
+	for _, p := range strings.Split(out, "\n") {
+		if p = strings.TrimSpace(p); p != "" && wrote[p] {
+			paths = append(paths, p)
+		}
+	}
+	sort.Strings(paths)
+	return paths
+}
+
 // seedFiles are the files every new workspace gets beside the template's.
 func seedFiles() map[string]string {
 	return map[string]string{
-		".gitignore":                       ".local/\nrepositories/\n.worktrees/\n",
+		".gitignore":                       gitignore(),
 		"knowledge/production/glossary.md": "# Glossary\n\n| Term | Meaning |\n| --- | --- |\n",
 		"tasks/README.md":                  "# Tasks\n\nOne folder per task: tasks/<member>/<slug>/. The CLI writes the front matter; the agent writes the rest.\n",
 		"sources/README.md":                "# Sources\n\nReference material for the whole workspace.\n",
@@ -152,7 +192,7 @@ func join(c *ctx, args []string) (*Result, error) {
 	for _, p := range workspaceForges(c) {
 		login, err := c.fc.Login(p)
 		if err != nil {
-			r.Say("Could not read your %s login (%v); production release rights are matched by it, so sign in with %s auth login and join again.", p.Kind, err, map[string]string{"github": "gh", "gitlab": "glab"}[p.Kind])
+			r.Say("Could not read your %s login (%v); production release rights are matched by it, so sign in (the agent starts %s auth login --web; the person finishes it in the browser) and join again.", p.Kind, err, map[string]string{"github": "gh", "gitlab": "glab"}[p.Kind])
 			continue
 		}
 		if m.Logins == nil {
@@ -176,6 +216,9 @@ func join(c *ctx, args []string) (*Result, error) {
 	}
 	r.Say("You are now %s on this machine. Code repositories are not cloned now; each is cloned when a task needs it.", m.Name)
 	r.Data = m
+	if line := vaultKeyLine(c, m); line != "" {
+		r.Say("%s", line)
+	}
 	if m.Save == nil {
 		r.Next = &Next{
 			Offer:   "Share your work with the team automatically? Your tasks and any setting or note you ask to change are pushed straight to main.",
@@ -319,7 +362,7 @@ func memberShare(c *ctx, args []string) (*Result, error) {
 	r := &Result{}
 	if v {
 		r.Say("Noted: your tasks, and any setting or note you ask to change, are shared with the team as you go.")
-		save(c, r, "Your member file", "member: "+m.ID+" shares as they go", []string{"members/" + m.ID + ".yaml"})
+		save(c, r, "Your member file", "member: "+m.ID+" shares as they go", append([]string{"members/" + m.ID + ".yaml"}, untrackedInitFiles(c)...))
 	} else {
 		r.Say("Noted: nothing is shared until you say so. Each approval will offer \"approve and share with the team\".")
 	}
@@ -760,4 +803,22 @@ func joinNext(c *ctx) *Next {
 		n.Options = append(n.Options, Option{Label: label, Covers: "join " + id})
 	}
 	return n
+}
+
+// vaultKeyLine says when a joining member needs a vault key on this computer.
+func vaultKeyLine(c *ctx, m ws.Member) string {
+	has := false
+	for _, e := range c.w.Config.TestEnvs() {
+		if len(e.Vault) > 0 {
+			has = true
+		}
+	}
+	if !has {
+		return ""
+	}
+	id, _, err := vaultIdentity(c)
+	if err == nil && id != nil && id.Recipient().String() == m.VaultKey {
+		return ""
+	}
+	return "This workspace has test secrets. To use them, this computer needs a vault key: offer to make one (vault key, which shows no secret), then a teammate who can open them lets you in."
 }

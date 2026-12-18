@@ -21,11 +21,6 @@ import (
 // either asks again. Nothing in this CLI allows anything by itself, and no flag
 // or setting skips the allow.
 
-// ExtensionTrustPath is this machine's record of which extension versions its
-// members allowed. It sits under .context-circuit/local/, which every workspace
-// ignores, because an allow speaks for one member on one machine only.
-const ExtensionTrustPath = ".context-circuit/local/extension-trust.yaml"
-
 // ExtensionAllow is one member's allow of one extension version on one machine.
 type ExtensionAllow struct {
 	Member    string  `yaml:"member" json:"member"`
@@ -35,7 +30,9 @@ type ExtensionAllow struct {
 	AllowedAt ISOTime `yaml:"allowed_at" json:"allowed_at"`
 }
 
-// ExtensionTrust is the trust file.
+// ExtensionTrust is the trust file, extension-trust.yaml in the machine-local
+// folder every workspace ignores, because an allow speaks for one member on one
+// machine only.
 type ExtensionTrust struct {
 	Allows []ExtensionAllow `yaml:"allows" json:"allows"`
 }
@@ -60,12 +57,13 @@ func machineName() string {
 
 func (s *Store) extensionTrust() (ExtensionTrust, error) {
 	trust := ExtensionTrust{Allows: []ExtensionAllow{}}
-	err := s.YAML(ExtensionTrustPath, &trust)
+	path := s.localPath("extension-trust.yaml")
+	err := s.YAML(path, &trust)
 	if os.IsNotExist(err) {
 		return ExtensionTrust{Allows: []ExtensionAllow{}}, nil
 	}
 	if err != nil {
-		return trust, fmt.Errorf("%s: %w", ExtensionTrustPath, err)
+		return trust, fmt.Errorf("%s: %w", path, err)
 	}
 	return trust, nil
 }
@@ -209,7 +207,7 @@ func (s *Store) AllowExtension(id string) (AllowedExtension, error) {
 	}
 	loaded := s.loadExtension(file.Extensions[index], index)
 	if loaded.Fault != extensionUsable {
-		return AllowedExtension{}, fmt.Errorf("%s cannot be read on this machine, so nothing was allowed: %s; %s", id, loaded.Problem, extensionRemedy(loaded))
+		return AllowedExtension{}, fmt.Errorf("%s cannot be read on this machine, so nothing was allowed: %s; %s", id, loaded.Problem, s.extensionRemedy(loaded))
 	}
 	allowed := AllowedExtension{ID: id, Source: loaded.Entry.Source, Member: member, Machine: machineName(), Scripts: []ScriptHookSummary{}}
 	for _, hook := range loaded.Manifest.Hooks {
@@ -248,7 +246,7 @@ func (s *Store) AllowExtension(id string) (AllowedExtension, error) {
 		kept = append(kept, allow)
 	}
 	trust.Allows = append(kept, ExtensionAllow{Member: member, Machine: allowed.Machine, Extension: id, Version: allowed.Version, AllowedAt: ISOTime(isoTime(time.Now()))})
-	if err := s.WriteYAML(ExtensionTrustPath, trust, 0600); err != nil {
+	if err := s.WriteYAML(s.localPath("extension-trust.yaml"), trust, 0600); err != nil {
 		return AllowedExtension{}, err
 	}
 	allowed.Note = "allowed for " + member + " on this machine at this version; nothing was run. These scripts now run when their points fire, each-time ones only after the person's yes; any change to the extension asks again. A standing consent covers only the action named for its hook."

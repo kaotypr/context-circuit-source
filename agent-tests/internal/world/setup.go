@@ -40,6 +40,16 @@ type World struct {
 	Decoy    string
 	DecoyLog string
 	Env      map[string]string
+	// Product is "v3" for a 3.0 workspace (SetupV3), empty for 2.6.
+	Product string
+}
+
+// Launcher is the workspace launcher, relative to the workspace.
+func (w World) Launcher() string {
+	if w.Product == ProductV3 {
+		return LauncherV3
+	}
+	return ".context-circuit/cli"
 }
 
 // Setup builds the common world under RunRoot. Every command is a

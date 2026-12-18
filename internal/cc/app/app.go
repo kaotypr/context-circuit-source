@@ -22,6 +22,7 @@ import (
 	"github.com/kaotypr/context-circuit-source/internal/cc/forge"
 	"github.com/kaotypr/context-circuit-source/internal/cc/gitx"
 	"github.com/kaotypr/context-circuit-source/internal/cc/ws"
+	"github.com/kaotypr/context-circuit-source/internal/workspace"
 )
 
 // Option is one choice in a next block.
@@ -61,7 +62,9 @@ type Env struct {
 	Version string
 	// ForgeExec runs gh or glab; tests replace it.
 	ForgeExec forge.Exec
-	Now       func() time.Time
+	// Window asks for one value in a window on this computer; tests replace it.
+	Window func(context.Context, Ask) (string, error)
+	Now    func() time.Time
 	// Getenv reads the environment; tests replace it.
 	Getenv func(string) string
 }
@@ -78,6 +81,10 @@ type ctx struct {
 	lines     *bufio.Reader
 	// writing are the tasks this command may write; see keepClaims.
 	writing []ws.TaskName
+	// hooks is what extensions did at the points this command fired, and
+	// after the after points still to fire; see fireAfter.
+	hooks []workspace.HookResult
+	after []func(*Result)
 }
 
 type command struct {
@@ -107,6 +114,9 @@ func Run(goctx context.Context, args []string, e *Env) int {
 	if e.Dir == "" {
 		e.Dir, _ = os.Getwd()
 	}
+	if e.Window == nil {
+		e.Window = func(ctx context.Context, a Ask) (string, error) { return openWindow(ctx, e.Getenv, a) }
+	}
 	if e.In == nil {
 		e.In = os.Stdin
 	}
@@ -129,6 +139,7 @@ func Run(goctx context.Context, args []string, e *Env) int {
 			return 1
 		}
 		defer c.close()
+		c.notePin(cmd.name)
 	}
 	res, err := cmd.run(c, rest)
 	if err != nil {
@@ -141,6 +152,15 @@ func Run(goctx context.Context, args []string, e *Env) int {
 		return 1
 	}
 	c.keepClaims()
+	for _, f := range c.after {
+		f(res)
+	}
+	for _, h := range c.hooks {
+		sayHooks(res.Say, h)
+		if h.Stopped {
+			res.Exit = 1
+		}
+	}
 	c.print(res)
 	if res != nil && res.Exit != 0 {
 		return res.Exit
@@ -233,9 +253,10 @@ func (c *ctx) print(res *Result) {
 		enc := json.NewEncoder(c.Out)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(struct {
-			Data any   `json:"data,omitempty"`
-			Next *Next `json:"next,omitempty"`
-		}{res.Data, res.Next})
+			Data  any                    `json:"data,omitempty"`
+			Next  *Next                  `json:"next,omitempty"`
+			Hooks []workspace.HookResult `json:"hooks,omitempty"`
+		}{res.Data, res.Next, c.hooks})
 		return
 	}
 	for _, l := range res.Lines {
@@ -343,16 +364,25 @@ func keys[V any](m map[string]V) []string {
 	return res
 }
 
-// Handles reports whether args name a v3 command. Anything else is still
-// served by the 2.6 command line until its group is ported.
-func Handles(args []string) bool {
-	c := &ctx{}
+// For26 reports whether these arguments are a command for a workspace still on
+// Context Circuit 2.6. Moving it, and what needs no workspace, is v3's.
+func For26(args []string) bool {
+	c := &ctx{Env: &Env{}}
 	args = c.globals(args)
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
-		return true
+		return false
 	}
-	cmd, _ := find(args)
-	return cmd != nil
+	if cmd, _ := find(args); cmd != nil && cmd.noWorkspace {
+		return false
+	}
+	c.Dir, _ = os.Getwd()
+	root, err := c.root()
+	if err != nil {
+		return false
+	}
+	_, err = ws.Open(root)
+	var old *ws.OldSchemaError
+	return errors.As(err, &old)
 }
 
 // ParseConfigBytes validates a workspace.yaml, for template checks.

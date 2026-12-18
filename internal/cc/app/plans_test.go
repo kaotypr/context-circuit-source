@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/kaotypr/context-circuit-source/internal/cc/ws"
 )
 
 // addRepo connects another repository and returns a world that commits to
@@ -277,7 +279,7 @@ func TestPlanFilesRenumberAndKeepTheirText(t *testing.T) {
 	w.plan("maya/n", "plans:\n  - plan: page\n    repo: form\n")
 	p := filepath.Join(w.ws, "tasks/maya/n/plans/01-form--page.md")
 	b, _ := os.ReadFile(p)
-	writeFile(t, p, strings.Replace(string(b), "## Changes\n", "## Changes\n\nThe registration page.\n", 1))
+	writeFile(t, p, strings.Replace(string(b), "## Steps\n", "## Steps\n\nThe registration page.\n", 1))
 	spec := "plans:\n  - plan: page\n    repo: form\n    after: [field]\n  - plan: field\n    repo: shop\n"
 	w.plan("maya/n", spec)
 	if got := w.planFiles("maya/n"); got != "01-shop--field.md 02-form--page.md" {
@@ -376,5 +378,41 @@ func TestAnOlderPlanFileIsSplit(t *testing.T) {
 	}
 	if out := w.ok("migrate"); !strings.Contains(out, "already schema 4") {
 		t.Fatalf("%s", out)
+	}
+}
+
+// A plan lists its steps under Steps. Files written before that name keep
+// their heading, load, and reach the reviewer as Steps.
+func TestOlderStepHeadingsStillLoad(t *testing.T) {
+	w := newWorld(t)
+	w.approved("maya/h")
+	w.plan("maya/h", "plans:\n  - plan: page\n    repo: shop\n")
+	p := filepath.Join(w.ws, "tasks/maya/h/plans/01-shop--page.md")
+	b, _ := os.ReadFile(p)
+	has(t, string(b), "## Steps\n")
+	hasNot(t, string(b), "## Changes")
+	for _, old := range []string{"Steps", "Changes", "Tasks and order"} {
+		writeFile(t, p, strings.Replace(string(b), "## Steps\n", "## "+old+"\n\n1. Add the page.\n", 1))
+		wsp, err := ws.Open(w.ws)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t1, err := wsp.LoadTask(ws.TaskName{Member: "maya", Slug: "h"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if t1.Plans[0].IsSkeleton() {
+			t.Fatalf("%s: a written plan reads as empty", old)
+		}
+		body := requestBody(t1, t1.Plans[0])
+		has(t, body, "## Steps\n\n1. Add the page.")
+		if old != "Steps" {
+			hasNot(t, body, "## "+old)
+		}
+		w.ok("task", "order", "--task", "maya/h")
+	}
+	empty := &ws.Plan{Slug: "page", Body: "# Page\n\n## Changes\n\n<!-- What changes in this repository, file by file where it helps. -->\n\n## Why\n\n<!-- The technical choices, for the engineer who reviews this plan. -->\n\n## Risks\n"}
+	if !empty.IsSkeleton() {
+		t.Fatal("an unwritten plan from before the rename reads as written")
 	}
 }

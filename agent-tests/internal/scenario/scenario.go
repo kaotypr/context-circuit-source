@@ -62,6 +62,10 @@ type Scenario struct {
 	// the workspace's own branch included, stays guarded, and scenario checks
 	// decide where api's base must end. It is omitted from the canonical YAML when false.
 	SyncRepositoryBases bool `yaml:"sync_repository_bases,omitempty"`
+	// Product is "v3" for a scenario that runs in a 3.0 workspace. It is
+	// omitted from the canonical YAML when empty, so the hash of a 2.6
+	// scenario is unchanged.
+	Product string `yaml:"product,omitempty"`
 }
 
 // The workspace remote and the base branch the world binds the workspace
@@ -220,6 +224,9 @@ func (s Scenario) validate() error {
 	}
 	if err := validateAllowedBranches(s.AllowedBranches); err != nil {
 		return fmt.Errorf("scenario %s: %w", s.ID, err)
+	}
+	if s.Product != "" && s.Product != world.ProductV3 {
+		return fmt.Errorf("scenario %s: product is %q; the only product is v3, or none for 2.6", s.ID, s.Product)
 	}
 	return nil
 }

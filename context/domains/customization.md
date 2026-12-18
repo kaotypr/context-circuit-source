@@ -7,7 +7,7 @@ where that decision is enforced.
 
 | Kind | Rules | Changed by |
 | --- | --- | --- |
-| Fixed | approving an intent; authorizing push, pull requests, merges, deployment, deletion, and commits in a bound checkout; starting planning and execution; the plan record left alone during execution; no attribution; no secrets; borrowed knowledge read-only | nothing |
+| Fixed | approval; where a change goes; merging into production; confirming that it works; no rewriting of history; no attribution; no secrets in records; borrowed knowledge read-only | nothing |
 | Overridable default | `repair-loop`, `verify-during-execution`, `risk-review`, `delegation` | an extension that declares the override, once a person allows it for the workspace |
 
 The list of defaults is closed. A manifest naming anything else as an override
@@ -44,8 +44,7 @@ coordinator runs every round: the verifier never dispatches the worker and the
 worker never dispatches the verifier, and a role's own brief still forbids
 rerunning a check until it passes. A round is one verification, so a limit of
 two allows one fix, and `--round` lets the CLI refuse a round past the limit.
-Fixes are committed on the worktree branch; the plan record is not edited and
-the rounds go in the report. The verifier must not be the session that wrote
+Fixes are committed on the plan's branch and the rounds go in the report. The verifier must not be the session that wrote
 the code, so a host that cannot spawn an agent runs no loop.
 
 `check` reports, each as needing a person, an override outside the list, an
@@ -60,5 +59,5 @@ Owner:
   check, status, and `check` findings.
 - `context-circuit-source@internal/workspace/agents.go` — `--override` in
   `agent dispatch` and the brief's override line.
-- `context-circuit-source@product/docs/customization.md` — the reference an
-  agent follows.
+- `context-circuit-source@product/v3/skills/cc-extend/SKILL.md` — what the agent
+  is told about overrides.

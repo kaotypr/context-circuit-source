@@ -1,0 +1,7 @@
+plans:
+  - plan: csv-writer
+    repo: api
+    paths: [internal/invoice/**]
+    checks:
+      - id: unit
+        run: go test ./...

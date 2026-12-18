@@ -236,13 +236,7 @@ func borrowedMatches(c *ctx, terms []string) []string {
 		return nil
 	}
 	for _, id := range keys(c.w.Config.Knowledge) {
-		dir := c.w.Path("repositories", id)
-		if lr, ok := c.w.Local.Knowledge[id]; ok && lr.Path != "" {
-			dir = lr.Path
-			if !filepath.IsAbs(dir) {
-				dir = c.w.Path(dir)
-			}
-		}
+		dir := c.borrowedPath(id)
 		_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || len(res) > 20 {
 				return filepath.SkipDir
@@ -250,7 +244,8 @@ func borrowedMatches(c *ctx, terms []string) []string {
 			if d.IsDir() && d.Name() == ".git" {
 				return filepath.SkipDir
 			}
-			if d.IsDir() || !strings.HasSuffix(p, ".md") {
+			// A link could name a file outside the borrowed checkout.
+			if !d.Type().IsRegular() || !strings.HasSuffix(p, ".md") {
 				return nil
 			}
 			data, _ := os.ReadFile(p)
@@ -367,6 +362,7 @@ func check(c *ctx, args []string) (*Result, error) {
 	}
 	findings = append(findings, productionNoteFindings(c)...)
 	findings = append(findings, vaultFindings(c)...)
+	findings = append(findings, extensionFindings(c)...)
 	if c.w.Local.Member == "" {
 		findings = append([]Finding{{Kind: "warn", Subject: "this machine", Text: noMemberLine}}, findings...)
 	}
@@ -466,10 +462,11 @@ func syncCmd(c *ctx, args []string) (*Result, error) {
 		r.Say("%s: fetched; base branches fast-forwarded where they could be.", id)
 	}
 	for _, id := range keys(c.w.Config.Knowledge) {
-		dir := c.w.Path("repositories", id)
+		dir := c.borrowedPath(id)
 		if !gitx.IsRepo(dir) {
 			continue
 		}
+		_ = readOnly(dir)
 		if err := ffBranch(dir, c.w.Config.Knowledge[id].DefaultBranch, true); err != nil {
 			r.Say("Borrowed %s: %v", id, err)
 		}
@@ -499,7 +496,7 @@ func ffBranch(dir, branch string, fetch bool) error {
 		return fmt.Errorf("%s has local commits the shared branch lacks; left as it is", branch)
 	}
 	if gitx.CurrentBranch(dir) == branch {
-		if !gitx.Clean(dir) {
+		if !gitx.CleanTracked(dir) {
 			return fmt.Errorf("%s is checked out with uncommitted changes; left as it is", branch)
 		}
 		_, err := gitx.Run(dir, "merge", "--quiet", "--ff-only", remote)

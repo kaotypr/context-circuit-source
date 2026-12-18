@@ -8,7 +8,7 @@ description: Deliver a task to the environment the person chooses, watch it to r
 ## Choose where
 
 `task where --task T --json` lists every environment as open or closed with
-its reason (a repository cannot reach it, not approved, steps outside the code
+its reason (a repository cannot reach it, not approved, work outside the code
 owed, a required confirmation missing or for an earlier build, a predecessor
 not live, knowledge.md checked against earlier commits, or the member not on
 the release list). Offer the open ones, explain the closed ones in one line
@@ -20,9 +20,9 @@ open draft requests naming who can release.
 
 ## Outside the code
 
-Ask person-owned steps in plain words; draft a message for the person to send
-for operations-owned steps. Record each with `task decide --outside ID --done
---env ENV --text "..."` (or `--waive`). Production shows its own steps again.
+Ask for person-owned work in plain words; draft a message for the person to send
+for operations-owned work. Record each with `task decide --outside ID --done
+--env ENV --text "..."` (or `--waive`). Production shows its own items again.
 
 ## Request
 
@@ -57,7 +57,7 @@ Where no deploy job exists, say plainly that whether it is running is
 unknown and the person's check is the proof.
 
 Once every plan is there, run the plans' checks and the intent's checks against the environment's try address and report
-what ran and what came back. Turn person criteria into short numbered steps
+what ran and what came back. Turn person criteria into short numbered instructions
 using the try address and the accounts reference (never a password). In a
 test environment you may drive a browser where the host has one; never in
 production. Ask "Does it work?" with no suggested answer, once for the whole
@@ -86,12 +86,25 @@ each environment has, never the values.
   where the environment sets `reveal: allow`. Otherwise offer `vault run`, or
   the person logs in themselves.
 - A missing value: `vault declare ENV NAME --kind login|token|value --for
-  TEXT`, then ask the member to run `vault set ENV NAME` in their own
-  terminal. Never ask for a secret in the chat, never write one into a record
+  TEXT`, then offer: "Shall I open a window on your computer for you to type
+  it into? I won't see it." On yes, say which account it is for and run
+  `vault set ENV NAME --window`. A login asks for the user name, the password
+  and an optional 2FA key, one window each. It waits up to 5 minutes per
+  window, so run it with a long timeout or in the background. If it reports
+  that no window can open here (a remote or cloud session, or no desktop), say
+  the value has to be typed on their own computer with this workspace open,
+  and offer to do it there; `check` keeps it listed as missing until then.
+  Never send them to a terminal. Never open a window the
+  person did not say yes to. Never ask for a secret in the chat, never write one into a record
   or a code repository, and never use one in production.
-- A new member runs `vault key`; then someone who already has access runs
-  `vault rekey`. When someone leaves, rekey and offer to change those test
-  passwords.
+- When this computer has no vault key and the workspace has test secrets
+  (`join`, `check` or a vault error says so), offer to make one: `vault key`
+  shows no secret. Then tell the member in plain words that a teammate's agent
+  will let them in, and that they can mention it to that teammate if it is
+  urgent.
+- When `status` or `check` says a member is waiting for the test secrets and
+  this member can open them, offer to let them in: `vault rekey`, then share
+  it. When someone leaves, rekey and offer to change those test passwords.
 
 On a stated result ("works, the 14:30 booking got today's slot"): `task
 confirm --task T --env ENV --text "THEIR WORDS"`. Anything else (a problem, a
@@ -104,7 +117,7 @@ ENV` (the difference file) and offer to bring local branches up to date
 (`sync`).
 
 Review comments: `task where` counts unresolved ones. On request, or at the
-next delivery step, read them, fix what is clearly asked on that plan's branch,
+next delivery, read them, fix what is clearly asked on that plan's branch,
 reply on the request, update knowledge.md if the truth changed, and say so in
 one sentence. A comment that changes the goal goes to the person.
 
@@ -116,7 +129,11 @@ production note the task's knowledge.md names so it describes the new truth,
 then `task fold --task T --note knowledge/production/NOTE.md …`. It deletes
 every copy and stamps completed_at, once. Tell the person, per note, before
 and after in one line each. Then offer to close (`task close`), and later to
-archive.
+archive (`task archive`).
+
+After archiving, offer to clean: `clean --task T` lists the working copies and
+local branches it would remove from this machine, and what it keeps because
+work there is not online. Remove with `--confirm` only on a yes.
 
 ## Hard cases
 

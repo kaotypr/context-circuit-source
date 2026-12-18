@@ -1,6 +1,6 @@
 ---
 name: cc-work
-description: Plan a task from real code (one plan file per repository step, each with its own branch and request, in order), then work to the goal in the plans' own branches with the fix loop.
+description: Plan a task from real code (each plan covers one repository, lists its steps, and has its own branch and request, in order), then work to the goal in the plans' own branches with the fix loop.
 ---
 
 # Plan and work
@@ -9,7 +9,8 @@ description: Plan a task from real code (one plan file per repository step, each
 
 1. Read the flow note `knowledge/production/git-flow/<repo>.md` and the code
    on each start branch (`repo clone --id R` first when a repository is not on
-   this machine).
+   this machine). For a large read, a planner subagent can do it (cc-extend,
+   Roles).
 2. Split the work into plans. One plan is one repository (or service), one
    branch and one request. A repository that must change again after another
    one gets a second plan (add a field, use it elsewhere, remove the old one).
@@ -22,7 +23,7 @@ description: Plan a task from real code (one plan file per repository step, each
      - plan: add-limit
        repo: pickup-platform/api     # repo, or repo/service
        paths: [services/api/**]
-       outside:                      # steps outside the code
+       outside:                      # work outside the code
          - id: limit
            what: set REASSIGN_LIMIT=3
            owner: operations         # person, operations or agent
@@ -44,7 +45,8 @@ description: Plan a task from real code (one plan file per repository step, each
    `plans/NN-<repo>--<plan>.md`; NN follows `after`, and plans that can run
    together share a number. Never rename or number a file yourself. To change
    the plans, run it again with all of them; `--remove PLAN` takes one away.
-   Then write each file's body: Changes, Why, Risks, as detailed as an
+   Then write each file's body: Steps (numbered, in the order you do them),
+   Why, Risks, as detailed as an
    engineer needs to review that repository alone.
 4. Write `knowledge.md` (see AGENTS.md) and run `task knowledge` once there is
    a branch.
@@ -68,8 +70,10 @@ waiting for it does not hold up the others, and editing it asks again.
    branch and prepares working copies under `.worktrees/`. A second plan in
    the same repository starts from the earlier plan's branch, so it waits: run
    `task start` again once that work is done. Say the order it reports; never
-   ask it.
-2. Work in each working copy, following its plan. Every commit message ends
+   ask it. On another machine, or if a working copy was deleted, `worktree
+   prepare --task T --plan P` makes it again on the same branch.
+2. Work in each working copy, following its plan, yourself or with one worker
+   subagent per plan (cc-extend, Roles). Every commit message ends
    with two trailer lines, `Task: <member>/<slug>` and `Plan: <plan>`. Push
    each branch after committing unless the workspace sets `keep_work: local`.
    If an earlier plan in the same repository gains commits later, merge its

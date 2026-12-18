@@ -33,9 +33,6 @@ var OverridableDefaults = []string{OverrideRepairLoop, OverrideVerify, OverrideR
 // maxRounds caps a repair loop, so no manifest can ask for an unbounded one.
 const maxRounds = 10
 
-// delegationStages are the stages delegation may name.
-var delegationStages = []string{"plan", "implement", "review"}
-
 // ManifestOverride is one overridable default a manifest asks to change, with
 // the fields that default takes.
 type ManifestOverride struct {
@@ -68,7 +65,9 @@ func overridableList() string { return strings.Join(OverridableDefaults, ", ") }
 
 // validateManifestOverrides checks the overrides a manifest declares. Their
 // instruction files are checked by loadExtension, which has the folder.
-func validateManifestOverrides(m Manifest) error {
+func validateManifestOverrides(m Manifest, work string) error {
+	// The stages delegation may name.
+	delegationStages := []string{"plan", work, "review"}
 	seen := map[string]bool{}
 	for _, o := range m.Overrides {
 		if !slices.Contains(OverridableDefaults, o.Default) {
@@ -115,7 +114,7 @@ func validateManifestOverrides(m Manifest) error {
 			if !slices.Contains(delegationStages, o.Stage) {
 				return fmt.Errorf("%s: stage is %s, not %q", label, strings.Join(delegationStages, ", "), o.Stage)
 			}
-			if err := delegationRole(m, o.Stage, o.Role); err != nil {
+			if err := delegationRole(m, o.Stage, o.Role, work); err != nil {
 				return fmt.Errorf("%s: %w", label, err)
 			}
 			errs = append(errs, unexpected("instructions", o.Instructions != ""), unexpected("verifier", o.Verifier != ""), unexpected("reviewer", o.Reviewer != ""), unexpected("rounds", o.Rounds != 0))
@@ -147,7 +146,7 @@ func verifierRole(m Manifest, name string) error {
 
 // delegationRole accepts a shipped role or one the manifest declares, with the
 // access its stage needs: implementing edits, planning and reviewing read.
-func delegationRole(m Manifest, stage, name string) error {
+func delegationRole(m Manifest, stage, name, work string) error {
 	if name == "" {
 		return errors.New("names no role")
 	}
@@ -166,9 +165,9 @@ func delegationRole(m Manifest, stage, name string) error {
 	if !known {
 		return fmt.Errorf("role %s is neither a shipped role nor one this extension declares", name)
 	}
-	if (stage == "implement") == readOnly {
+	if (stage == work) == readOnly {
 		need := "edit"
-		if stage != "implement" {
+		if stage != work {
 			need = "read-only"
 		}
 		return fmt.Errorf("the %s stage needs a role with %s access, and %s is not one", stage, need, name)
@@ -200,11 +199,11 @@ func overrideRole(extension, name string) string {
 }
 
 // overridePoint is the hook point that returns an override.
-func overridePoint(o ManifestOverride) HookPoint {
+func overridePoint(o ManifestOverride, work string) HookPoint {
 	if o.Default == OverrideDelegation {
 		return HookPoint{"before", o.Stage}
 	}
-	return HookPoint{"after", "implement"}
+	return HookPoint{"after", work}
 }
 
 // HookOverride is an allowed override as the coordinator receives it: which
@@ -254,13 +253,13 @@ func allowedOverride(loaded loadedExtension, o ManifestOverride) (HookOverride, 
 // pointOverrides are the allowed overrides of a usable extension that a point
 // returns. Whether the extension is on for the member and covers the plan is
 // the caller's to check, as it is for the extension's hooks.
-func pointOverrides(loaded loadedExtension, point HookPoint) []HookOverride {
+func pointOverrides(loaded loadedExtension, point HookPoint, work string) []HookOverride {
 	if loaded.Manifest == nil || len(loaded.Entry.Overrides) == 0 {
 		return nil
 	}
 	var out []HookOverride
 	for _, o := range loaded.Manifest.Overrides {
-		if overridePoint(o) != point {
+		if overridePoint(o, work) != point {
 			continue
 		}
 		if resolved, ok := allowedOverride(loaded, o); ok {

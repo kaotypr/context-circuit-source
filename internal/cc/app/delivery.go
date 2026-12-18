@@ -201,7 +201,7 @@ func planWaits(c *ctx, t *ws.Task, p *ws.Plan, env ws.Environment, cells map[str
 		return "an earlier plan landed in " + env.Name + " as a squash; run task replay --task " + t.Name.String() + " --plan " + p.Slug + " --env " + env.Name + " first, so this one lands on top of it"
 	}
 	if owed := planOutsideOwed(t, p, env.Name); len(owed) > 0 {
-		return "steps outside the code are owed: " + strings.Join(owed, ", ")
+		return "work outside the code is owed: " + strings.Join(owed, ", ")
 	}
 	if cell.State == where.Requested {
 		return "its request is open and waits to be merged"
@@ -405,8 +405,8 @@ func sameTips(ea where.EnvAnswer, tips map[string]string) bool {
 	return true
 }
 
-// planOutsideOwed lists a plan's steps outside the code not settled for env.
-// Production shows its own items again: a step settled for a test
+// planOutsideOwed lists a plan's work outside the code not settled for env.
+// Production shows its own items again: one settled for a test
 // environment is still owed in production.
 func planOutsideOwed(t *ws.Task, p *ws.Plan, env string) []string {
 	var owed []string
@@ -537,6 +537,7 @@ func taskDeliver(c *ctx, args []string) (*Result, error) {
 	}
 	r.Say("Say \"in review\" while a request is open, \"delivered\" only when it is running, and \"checked\" only when confirmed.")
 	saveTask(c, r, t, "task: deliver "+t.Name.String()+" to "+env.Name)
+	c.agentPoints(r, t, nil, "before deliver", "after deliver")
 	return r, nil
 }
 
@@ -562,7 +563,13 @@ func requestBody(t *ws.Task, p *ws.Plan) string {
 		}
 		section("In order", strings.Join(lines, "\n"))
 	}
-	for _, h := range []string{"Changes", "Why", "Risks"} {
+	for _, h := range ws.StepsHeadings {
+		if s := mdSection(p.Body, h); s != "" {
+			section(ws.StepsHeadings[0], s)
+			break
+		}
+	}
+	for _, h := range []string{"Why", "Risks"} {
 		section(h, mdSection(p.Body, h))
 	}
 	section("Success criteria", mdSection(t.IntentBody, "Success criteria"))
@@ -806,16 +813,23 @@ func taskLand(c *ctx, args []string) (*Result, error) {
 			return nil, fmt.Errorf("%s is %s in %s; a landing is recorded once where shows it merged", t.Name, e.State, e.Env)
 		}
 	}
+	if err := c.fire("land", "before", t, *envName); err != nil {
+		return nil, err
+	}
+	c.fireAfter("land", t, *envName)
+	t, unlock, err := lockAgain(c, t)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if err := c.writable(t); err != nil {
+		return nil, err
+	}
 	body := t.KnowledgeBody
 	if t.Knowledge == nil {
 		body = "Changes not declared: this task has no knowledge.md.\n"
 	}
 	header := fmt.Sprintf("---\ntask: %s\ntitle: %q\nauthor: %s\nenv: %s\nlanded: %s\n---\n", t.Name, t.Intent.Title, t.Intent.Author, *envName, c.w.Stamp())
-	unlock, err := c.w.Lock()
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
 	p := diffPath(c, *envName, t.Name)
 	if err := ws.WriteFile(p, []byte(header+body)); err != nil {
 		return nil, err
@@ -925,11 +939,23 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 	if why, settle := foldWaiting(c, t); why != "" {
 		return nil, fmt.Errorf("%s; %s", why, settle)
 	}
-	unlock, err := c.w.Lock()
+	for _, n := range notes {
+		if _, err := productionNote(c, n); err != nil {
+			return nil, err
+		}
+	}
+	if err := c.fire("land", "before", t, ws.Production); err != nil {
+		return nil, err
+	}
+	c.fireAfter("land", t, ws.Production)
+	t, unlock, err := lockAgain(c, t)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
+	if t.Log.CompletedAt != "" {
+		return nil, fmt.Errorf("%s was already folded at %s; a task is folded exactly once", t.Name, t.Log.CompletedAt)
+	}
 	// Every note is checked and stamped in memory first: a mistyped one stops
 	// the fold with nothing written or removed.
 	stamped := map[string][]byte{}
@@ -1268,11 +1294,18 @@ func endTask(c *ctx, args []string, kind string) (*Result, error) {
 		}
 		return nil, errors.New("the knowledge fold is due first")
 	}
-	unlock, err := c.w.Lock()
+	if err := c.fire("close", "before", t, ""); err != nil {
+		return nil, err
+	}
+	c.fireAfter("close", t, "")
+	t, unlock, err := lockAgain(c, t)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
+	if err := c.writable(t); err != nil {
+		return nil, err
+	}
 	paths := []string{rel(c, t.Dir)}
 	if kind == "dropped" {
 		for _, env := range c.w.Config.TestEnvs() {
@@ -1289,7 +1322,7 @@ func endTask(c *ctx, args []string, kind string) (*Result, error) {
 	r := &Result{}
 	r.Say("%s is %s.", t.Intent.Title, kind)
 	saveTask(c, r, t, "task: "+kind+" "+t.Name.String(), paths[1:]...)
-	r.Next = &Next{Offer: "Archive it and clean its working copies?", Options: []Option{{Label: "Yes", Covers: "task archive"}, {Label: "Not now"}}}
+	r.Next = &Next{Offer: "Archive it and clean its working copies?", Options: []Option{{Label: "Yes", Covers: "task archive, then clean --task " + t.Name.String() + ", which shows what it would remove first"}, {Label: "Not now"}}}
 	return r, nil
 }
 
@@ -1309,11 +1342,18 @@ func taskArchive(c *ctx, args []string) (*Result, error) {
 	if t.Archived {
 		return &Result{Lines: []string{"Already archived."}}, nil
 	}
-	unlock, err := c.w.Lock()
+	if err := c.fire("archive", "before", t, ""); err != nil {
+		return nil, err
+	}
+	c.fireAfter("archive", t, "")
+	t, unlock, err := lockAgain(c, t)
 	if err != nil {
 		return nil, err
 	}
 	defer unlock()
+	if t.Archived {
+		return &Result{Lines: []string{"Already archived."}}, nil
+	}
 	dest := c.w.Path("tasks", "_archive", t.Name.Member, t.Name.Slug)
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return nil, err
@@ -1322,8 +1362,26 @@ func taskArchive(c *ctx, args []string) (*Result, error) {
 	if err := os.Rename(t.Dir, dest); err != nil {
 		return nil, err
 	}
+	t.Dir, t.Archived = dest, true
 	r := &Result{}
 	r.Say("Archived to %s.", rel(c, dest))
 	save(c, r, "The archive move", "task: archive "+t.Name.String(), []string{old, rel(c, dest)})
 	return r, nil
+}
+
+// lockAgain takes the workspace lock once a command's before scripts have run,
+// and reads the task again. A script runs outside the lock so that it may use
+// the CLI; the copy read before it ran would write over what it recorded.
+// Callers repeat the checks that depend on the task.
+func lockAgain(c *ctx, t *ws.Task) (*ws.Task, func(), error) {
+	unlock, err := c.w.Lock()
+	if err != nil {
+		return nil, nil, err
+	}
+	fresh, err := c.w.LoadTask(t.Name)
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	return fresh, unlock, nil
 }

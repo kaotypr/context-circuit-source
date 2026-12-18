@@ -31,6 +31,8 @@ type Store struct {
 	// CLIVersion is the running CLI's version, which an extension manifest's
 	// requires_cli is compared with; empty means a store nobody told.
 	CLIVersion string
+	// V3 is set for a schema 4 workspace; see v3.go.
+	V3 *V3
 
 	// archivesMoved names the legacy archive folders and the _archive/ folders
 	// they moved to in this run, so the commit recommendation of the command
@@ -382,7 +384,7 @@ func (s *Store) RemoveItem(rel string, keys []string, index int, mode fs.FileMod
 }
 
 func (s *Store) WithLock(ctx context.Context, fn func() (any, error)) (any, error) {
-	p, err := s.Path(".context-circuit/local/write.lock")
+	p, err := s.Path(s.localPath("write.lock"))
 	if err != nil {
 		return nil, err
 	}

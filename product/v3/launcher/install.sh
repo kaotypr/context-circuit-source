@@ -9,7 +9,7 @@ repo=${CONTEXT_CIRCUIT_REPO:-}
 api=${CONTEXT_CIRCUIT_API:-}
 usage() {
   cat <<'USAGE'
-Usage: install.sh --version <2.x.y> [options]
+Usage: install.sh --version <3.x.y> [options]
 
   --version     exact CLI version to install, without a v prefix (required)
   --bin-dir     user-writable command directory (default: CONTEXT_CIRCUIT_BIN_DIR,

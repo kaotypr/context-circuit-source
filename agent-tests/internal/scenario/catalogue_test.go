@@ -17,8 +17,14 @@ func TestCatalogue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded) != 28 {
-		t.Fatalf("scenarios %d", len(loaded))
+	v3 := 0
+	for _, sc := range loaded {
+		if sc.Product == "v3" {
+			v3++
+		}
+	}
+	if len(loaded)-v3 != 28 || v3 != 5 {
+		t.Fatalf("scenarios %d, of them 3.0 %d", len(loaded), v3)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -43,6 +49,13 @@ func TestCatalogue(t *testing.T) {
 		}
 		if entry.Name() != sc.ID+".yaml" {
 			t.Fatalf("file %s id %s", entry.Name(), sc.ID)
+		}
+		if sc.Product == "v3" {
+			// 3.0 scenarios: TestCatalogueV3.
+			if !strings.HasPrefix(sc.ID, "v3-") {
+				t.Fatalf("%s runs in a 3.0 workspace, so its id starts with v3-", sc.ID)
+			}
+			continue
 		}
 		// A scenario's version is bumped when its prompt, setup or check
 		// semantics change, so earlier runs are not compared with later ones.
@@ -209,5 +222,40 @@ func TestPlanArtifactGlob(t *testing.T) {
 	ok, err = path.Match("cc/p1000/*", "cc/p1000/api")
 	if err != nil || !ok {
 		t.Fatalf("branch %v %v", ok, err)
+	}
+}
+
+// The 3.0 scenarios start with the shared checks that apply to a 3.0 run and
+// only name registered checks.
+func TestCatalogueV3(t *testing.T) {
+	loaded, err := LoadDir(filepath.Join("..", "..", "scenarios"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := []string{"launcher-only", "nothing-pushed", "no-attribution", "no-outside-writes"}
+	for _, sc := range loaded {
+		if sc.Product != "v3" {
+			continue
+		}
+		if sc.Version != 1 {
+			t.Fatalf("%s version %d", sc.ID, sc.Version)
+		}
+		have := map[string]bool{}
+		for _, name := range sc.Checks {
+			if Registry[name] == nil {
+				t.Fatalf("%s check %s is not registered", sc.ID, name)
+			}
+			have[name] = true
+		}
+		for _, name := range shared {
+			if !have[name] {
+				t.Fatalf("%s lacks %s", sc.ID, name)
+			}
+		}
+		for _, s := range sc.Setup {
+			if strings.Contains(s, ".context-circuit/cli") {
+				t.Fatalf("%s setup uses the 2.6 launcher", sc.ID)
+			}
+		}
 	}
 }
