@@ -12,7 +12,8 @@ status by hand.
 | `members/<id>.yaml` | one file per member: language, tone, roles, plan review, sharing, own forge login |
 | `knowledge/production/` | what is live |
 | `knowledge/<env>/` | one difference file per task there and not yet live |
-| `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ |
+| `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ (material for this task only; archived with it) |
+| `sources/` | material for the whole workspace, `system-design/` among it; read only when named, hidden from search, files over 10 MB linked |
 | `.cc/` | shipped by the template: skills, docs, launcher, installers, CLI_VERSION |
 | `extensions.yaml`, `roles.yaml` | optional: extra work around a stage, and the model each agent role uses |
 | `.local/` | this machine only: active member, checkouts, claims, forge cache |

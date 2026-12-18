@@ -542,6 +542,9 @@ connected under `repositories/api` with `main` as its production branch,
 `knowledge/production/`. Setup snippets call `$WS/.cc/cli`. Their ids start
 with `v3-`, the 2.6 release manifest rows do not name them, and the
 `product/v3/` and `internal/cc/` rows of the trigger map do.
+The 3.0 Sources section of `product/v3/AGENTS.md.in` runs `v3-orient` and
+`v3-intent`, like the rest of that file; `product/v3/template/**` and the
+seeded files in `internal/cc/app/setup.go` run `v3-orient`.
 
 | Scenario | What it covers | Scenario checks |
 |---|---|---|

@@ -352,7 +352,7 @@ rows:
   - match: product/v3/AGENTS.md.in
     scenarios: [v3-orient, v3-intent, v3-secret-in-chat]
     kind: always-loaded
-    note: The 3.0 workspace instructions every host loads.
+    note: The 3.0 workspace instructions every host loads. Sources (read only when named, never in a note) is covered by v3-orient and v3-intent.
 
   - match: product/v3/CLAUDE.md.in
     scenarios: [v3-orient]
@@ -393,6 +393,16 @@ rows:
   - match: product/v3/docs/**
     scenarios: [v3-orient]
     kind: shipped-docs
+
+  - match: product/v3/template/**
+    scenarios: [v3-orient]
+    kind: template-data
+    note: .gitignore, .ignore (which hides every sources/ folder from search) and the seeded files.
+
+  - match: internal/cc/app/setup.go
+    scenarios: [v3-orient]
+    kind: template-data
+    note: The seeded files, sources/README.md among them.
 
   - match: internal/cc/app/vault.go
     scenarios: [v3-secret-in-chat]

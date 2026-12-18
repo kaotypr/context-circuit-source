@@ -39,6 +39,21 @@ guess. Then propose separate tasks in order, the smallest useful one first,
 and write only that one; link a later one with `--builds-on` when it needs
 unreleased code.
 
+## Material and designs
+
+Material the person brings for this task (a PRD, an export, screenshots) goes
+in the task's `sources/`; material that serves the whole workspace goes in the
+root `sources/`. Commit files up to 10 MB; for a larger one, write a short note
+with its link instead. Read a source only when someone names it.
+
+When a change is large enough that its shape must be settled and read before
+anyone plans it (several services, a new data model, a flow across teams),
+offer to write a system design first, at `sources/system-design/<slug>/`:
+`design.md` with the context, the parts and how they talk, the data, the
+decisions with the options weighed, and what stays open, with diagrams beside
+it when they help. A design is material, not a stage: it carries no status
+and no approval, and a bounded change needs none.
+
 ## Writing intent.md
 
 Write the body below the front matter, in the member's language:
@@ -46,6 +61,9 @@ Write the body below the front matter, in the member's language:
 - `## Goal`: one or two sentences, what the person gets.
 - `## Success criteria`: one line each, ending "(you check)" or "(I check)".
 - `## Assumptions`, `## Conflicts` (with knowledge or another open task).
+- `## Design`: only when the outcome rests on one, the path of the system
+  design under `sources/system-design/`. The intent still states its goal and
+  criteria in its own words.
 - `## Questions`: numbered, only questions whose answer changes what the
   person gets, phrased as effect or cost. Under each: indented options as
   `- option`, then `Suggested: option`. Every question has a suggestion;

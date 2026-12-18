@@ -40,6 +40,9 @@ may change the answer in a way no note describes.
 
 - It describes the project, never a task. Task folders are archived and
   rewritten, and a citation to one rots.
+- It states the fact it needs, never pointing into either sources folder:
+  material is passive and moves with its task. The diagnostic warns about a
+  note that names either path.
 - It carries its own catalog line in its header: title, the question it answers,
   and the terms a reader would search for. There is no separate catalog file to
   fall out of step or conflict on.

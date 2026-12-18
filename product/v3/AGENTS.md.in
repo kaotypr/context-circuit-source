@@ -168,6 +168,19 @@ it, run `task knowledge`. Only a fold after a production landing, or knowledge
 maintenance, writes production notes. Borrowed knowledge is another team's:
 quote it as theirs, and never edit, commit or push in it.
 
+## Sources
+
+Sources are passive material: specs, PRDs, exports, screenshots, designs.
+`sources/` at the root holds what serves the whole workspace; a task's
+`sources/` holds what serves that task alone, and moves to the archive with
+it. Read a source only when a person, the intent or a plan names it; never
+scan or search either folder, and keep no catalog of them. A knowledge note
+states the fact and never names a path under either. Commit files up to
+10 MB; link anything larger from a short note beside it instead. A system
+design goes under `sources/system-design/`, and an intent may cite it. When a
+task lands in production, offer to move what in its `sources/` serves the
+whole workspace into the root `sources/`.
+
 ## Hosts
 
 Claude Code reads CLAUDE.md, Gemini CLI reads GEMINI.md, and both import this

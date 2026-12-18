@@ -10,6 +10,10 @@ production does not have. So a task that builds on something not yet live names
 the task or the environment it depends on, and delivery holds it until that is
 there.
 
+Where the outcome rests on a system design in the workspace's sources, the
+intent may cite it. The intent still states its goal and criteria in its own
+words, and planning reads real code rather than trusting the design.
+
 ## What the reading produces
 
 A reading the knowledge contradicts, and one it cannot settle, are the same thing
