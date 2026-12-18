@@ -64,7 +64,8 @@ func taskCopies(c *ctx, t *ws.Task) []Copy {
 			seen[dir+" "+b] = true
 			cp := Copy{Task: t.Name.String(), Plan: p.Slug, Repo: p.Repo(), Branch: b, Path: gitx.WorktreeOf(dir, b), Finished: t.Closed() || t.Cancelled(), repoDir: dir}
 			if cp.Path != "" {
-				st, err := gitx.Run(cp.Path, "status", "--porcelain")
+				// Untracked files count whatever the person's Git is set to show.
+				st, err := gitx.Run(cp.Path, "status", "--porcelain", "--untracked-files=normal")
 				cp.Changed, cp.unread = len(gitx.Lines(st)), err
 			}
 			left, err := gitx.Run(dir, "rev-list", tip, "--not", "--remotes")
@@ -313,7 +314,7 @@ func clean(c *ctx, args []string) (*Result, error) {
 				rm.Keep = keepReason(c, t, cp)
 			}
 			if rm.Keep == "" && cp.Path != "" {
-				out, _ := gitx.Run(cp.Path, "status", "--porcelain", "--ignored")
+				out, _ := gitx.Run(cp.Path, "status", "--porcelain", "--ignored", "--untracked-files=normal")
 				for _, l := range gitx.Lines(out) {
 					if p, ok := strings.CutPrefix(l, "!! "); ok {
 						rm.Ignored = append(rm.Ignored, p)
@@ -399,7 +400,9 @@ func removeCopy(c *ctx, rm removal) error {
 	}
 	if rm.Path != "" {
 		rm.Path = canonical(rm.Path)
-		if _, err := gitx.Run(rm.repoDir, "worktree", "remove", rm.Path); err != nil {
+		// Git refuses a working copy with untracked files only when it is set
+		// to see them.
+		if _, err := gitx.Run(rm.repoDir, "-c", "status.showUntrackedFiles=normal", "worktree", "remove", rm.Path); err != nil {
 			return err
 		}
 		top := canonical(c.w.Path(".worktrees"))

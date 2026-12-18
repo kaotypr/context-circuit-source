@@ -26,3 +26,16 @@ func TestCleanKeepsADifferenceWhenTheRepositoryWasNotRead(t *testing.T) {
 		t.Fatal("clean removed a difference it could not check")
 	}
 }
+
+// Untracked files count even when the person's Git hides them.
+func TestCleanSeesUntrackedFilesGitHides(t *testing.T) {
+	w := newWorld(t)
+	wt := w.readyTask("maya/limit", "shop", "services/api/**")
+	git(t, w.repo, "config", "status.showUntrackedFiles", "no")
+	writeFile(t, filepath.Join(wt, "draft.txt"), "x\n")
+	w.ok("task", "drop", "--task", "maya/limit")
+	has(t, w.ok("clean", "--confirm"), "1 file not committed")
+	if !fileExists(filepath.Join(wt, "draft.txt")) {
+		t.Fatal("clean removed an untracked file")
+	}
+}
