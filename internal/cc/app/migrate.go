@@ -117,6 +117,12 @@ func migrate(c *ctx, args []string) (*Result, error) {
 			r.Say("  %s", s)
 		}
 	}
+	if len(plan.edited) > 0 {
+		r.Say("These files differ from the 2.6 template, so they may hold the team's own text, which this commit replaces or removes; carry it over into the 3.0 files. A workspace made from an older 2.x template lists files nobody edited too:")
+		for _, s := range plan.edited {
+			r.Say("  %s", s)
+		}
+	}
 	if len(plan.review) > 0 {
 		r.Say("Files to review: they are not part of the template and still mention intent/, plans/, context/ or .context-circuit/; migrate leaves them as they are:")
 		for _, s := range plan.review {
@@ -159,6 +165,7 @@ type migration struct {
 	suspect     []string
 	unconfirmed []string    // notes whose reviewed date found no production commit
 	review      []string    // files outside the template that mention 2.6 paths
+	edited      []string    // 2.6 template files that differ from it and are replaced or removed
 	moves       [][2]string // git mv from, to
 	writes      map[string][]byte
 	removes     []string
@@ -522,7 +529,34 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 	m.say(".context-circuit/ids is removed; member.local.yaml and repositories.local.yaml move to .local/ on each machine")
 	m.say("in-flight cc/<plan>/<repo> branches stay where they are and are recorded on their plan")
 	m.review = filesToReview(root, m, v3files)
+	m.edited = editedTemplateFiles(root, m, old26)
 	return m, nil
+}
+
+// editedTemplateFiles are the 2.6 template files that differ from the 2.6
+// template and that the migration replaces or removes, so the team can carry
+// its own text over. Files it merges keep the workspace's entries and are left
+// out.
+func editedTemplateFiles(root string, m *migration, old26 map[string][]byte) []string {
+	removed := map[string]bool{}
+	for _, p := range m.removes {
+		removed[p] = true
+	}
+	var out []string
+	for _, p := range keys(old26) {
+		if p == ".claude/settings.json" || p == ".tembiter/config.json" {
+			continue
+		}
+		if _, written := m.writes[p]; !written && !removed[p] {
+			continue
+		}
+		cur, err := os.ReadFile(filepath.Join(root, p))
+		if err != nil || bytes.Equal(cur, old26[p]) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // oldPathMention matches a mention of a 2.6 workspace path.
