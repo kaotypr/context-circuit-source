@@ -60,7 +60,9 @@ review round, not the records:
    `task approve --task T --text "THEIR WORDS" --proceed plan --accept-all`.
 3. Plan with cc-work at the detail an engineer reviews line by line, and stop
    at plan only whatever the size. Their edits to a plan's steps are welcome;
-   an edited plan is shown again before "start".
+   an edited plan is shown again before "start". Their yes to start is
+   recorded first: `task approve --task T --text "THEIR WORDS" --proceed
+   execute`; `task start` refuses a plan-only approval.
 
 Never treat their request for a plan as a request to execute it.
 

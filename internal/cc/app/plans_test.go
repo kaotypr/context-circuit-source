@@ -39,7 +39,9 @@ func (w *world) plan(task, spec string, more ...string) string {
 	w.t.Helper()
 	f := filepath.Join(w.dir, "spec.yaml")
 	writeFile(w.t, f, spec)
-	return w.ok(append([]string{"task", "plan", "--task", task, "--spec", f}, more...)...)
+	out := w.ok(append([]string{"task", "plan", "--task", task, "--spec", f}, more...)...)
+	w.writeSteps(task)
+	return out
 }
 
 func (w *world) planFiles(task string) string {
@@ -324,7 +326,9 @@ func TestPlanApprovalWhenTheWorkspaceAsksForIt(t *testing.T) {
 	w.write("workspace.yaml", string(b)+"plan_approval: required\n")
 	w.addRepo("form")
 	w.approved("maya/a")
-	w.plan("maya/a", "plans:\n  - plan: field\n    repo: shop\n  - plan: page\n    repo: form\n")
+	spec := filepath.Join(w.dir, "a.yaml")
+	writeFile(t, spec, "plans:\n  - plan: field\n    repo: shop\n  - plan: page\n    repo: form\n")
+	w.ok("task", "plan", "--task", "maya/a", "--spec", spec)
 	if e := w.fail("task", "start", "--task", "maya/a"); !strings.Contains(e, "waits for its own approval") {
 		t.Fatalf("%s", e)
 	}

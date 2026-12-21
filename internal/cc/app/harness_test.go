@@ -272,6 +272,7 @@ func (w *world) readyTask(name, unit, paths string) string {
 	spec := filepath.Join(w.dir, strings.ReplaceAll(name, "/", "-")+".yaml")
 	os.WriteFile(spec, []byte(fmt.Sprintf("plans:\n  - plan: p1\n    repo: %s\n    paths: [%s]\n", unit, paths)), 0o644)
 	w.ok("task", "plan", "--task", name, "--spec", spec)
+	w.writeSteps(name)
 	w.ok("task", "start", "--task", name)
 	return filepath.Join(w.ws, ".worktrees", name, "shop--p1")
 }
@@ -362,5 +363,24 @@ func writeFile(t *testing.T, p, s string) {
 	t.Helper()
 	if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// writeSteps writes a step into every plan of task still at its skeleton,
+// the way an agent does before starting.
+func (w *world) writeSteps(task string) {
+	w.t.Helper()
+	dir := filepath.Join(w.ws, "tasks", task, "plans")
+	es, _ := os.ReadDir(dir)
+	for _, e := range es {
+		p := filepath.Join(dir, e.Name())
+		b, err := os.ReadFile(p)
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		s := strings.Replace(string(b), "<!-- What to do in this repository, in order, file by file where it helps. -->", "1. Make the change.", 1)
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			w.t.Fatal(err)
+		}
 	}
 }

@@ -316,6 +316,13 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 		}
 		accepted[n] = true
 	}
+	// Moving a current plan-only approval to execute keeps the
+	// suggestions the person already accepted.
+	if t.ApprovalCurrent() {
+		for _, n := range t.Intent.Approval.Accepted {
+			accepted[n] = true
+		}
+	}
 	var acc []int
 	for _, q := range ws.Questions(t.IntentBody) {
 		if q.Answer != "" {

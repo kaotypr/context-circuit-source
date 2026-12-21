@@ -141,7 +141,7 @@ func taskPlan(c *ctx, args []string) (*Result, error) {
 			Why: "nothing is locked, and delivery resolves the overlap in one place",
 		}
 	} else if t.Intent.Approval != nil && t.Intent.Approval.Proceed == "plan" {
-		r.Next = &Next{Offer: "The plans are ready for review. Start once you are happy with them?", Options: []Option{{Label: "Yes, start", Covers: "commits on the plans' own branches, pushed online"}, {Label: "Not yet"}}, Suggested: 1, Why: "you chose plan only"}
+		r.Next = &Next{Offer: "The plans are ready for review. Start once you are happy with them?", Options: []Option{{Label: "Yes, start", Covers: "task approve --proceed execute in their words, then commits on the plans' own branches, pushed online"}, {Label: "Not yet"}}, Suggested: 1, Why: "you chose plan only"}
 	}
 	return r, nil
 }
@@ -355,11 +355,23 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 	if !t.ApprovalCurrent() {
 		return nil, errors.New("the intent is not approved, or changed since approval")
 	}
+	if t.Intent.Approval.Proceed == "plan" {
+		return nil, errors.New("the person approved planning only; show the plans, ask whether to start, and record their yes with task approve --proceed execute before starting")
+	}
 	if len(t.Plans) == 0 {
 		return nil, errors.New("start needs at least one plan; save them with task plan")
 	}
 	if *only != "" && t.Plan(*only) == nil {
 		return nil, fmt.Errorf("%s has no plan %s", t.Name, *only)
+	}
+	// Checked before any branch is cut, so a refusal leaves nothing behind.
+	for _, p := range t.Plans {
+		if *only != "" && p.Slug != *only || plansNeedApproval(c) && !p.Approved() {
+			continue
+		}
+		if p.IsSkeleton() {
+			return nil, fmt.Errorf("plan %s still has the empty skeleton; write its steps before starting", p.Slug)
+		}
 	}
 	if big, why := planSize(c, t); big && !*sizeOK && t.Log.Last("started", "") == nil {
 		return nil, fmt.Errorf("the work is above the size limit (%s); start only after the person's yes, with --size-ok", why)
@@ -391,6 +403,7 @@ func taskStart(c *ctx, args []string) (*Result, error) {
 			held = append(held, Held{p.Slug, "it waits for its own approval"})
 			continue
 		}
+
 		repo := p.Repo()
 		dir := c.w.RepoPath(repo)
 		if dir == "" {
