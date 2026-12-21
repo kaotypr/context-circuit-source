@@ -1,6 +1,6 @@
 ---
 name: cc-task
-description: Turn a request into a task: offer to write it up, write intent.md, review it with numbered questions and suggestions, and record approval with plan or plan and execute. Also lists open tasks and binds the conversation to one.
+description: Turn a request into a task: offer to write it up, write intent.md, review it with numbered questions and suggestions, and record approval with plan or plan and execute; or, for an engineer who asks for a detailed plan, write a thin intent from their words and go straight to planning. Also lists open tasks and binds the conversation to one.
 ---
 
 # Task
@@ -43,6 +43,26 @@ the task kept on this machine ("keep it local"): its records are never
 committed or shared, even with sharing on, until `task share --task T`.
 Status and the task list show it as kept local. Never block pushes another
 way.
+
+## Plan first
+
+When the person asks for a detailed plan of an outcome they have already
+specified ("plan this", "write the plan for ..."), or brings their own plan,
+they want to steer the steps, not review a write-up. Skip the offer and the
+review round, not the records:
+
+1. `task new` as above, and write intent.md from their words alone: the goal,
+   the success criteria they named, and only the assumptions you must state.
+   Add no question they did not leave open. Material they bring, their own
+   plan included, goes in the task's `sources/` and is named in the intent.
+2. In one turn, show the goal and criteria in a few lines and offer: approve
+   this and plan only (suggested), or change something first. On their yes:
+   `task approve --task T --text "THEIR WORDS" --proceed plan --accept-all`.
+3. Plan with cc-work at the detail an engineer reviews line by line, and stop
+   at plan only whatever the size. Their edits to a plan's steps are welcome;
+   an edited plan is shown again before "start".
+
+Never treat their request for a plan as a request to execute it.
 
 ## Too big for one task
 
