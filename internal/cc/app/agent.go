@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/kaotypr/context-circuit-source/internal/cc/gitx"
@@ -184,6 +185,23 @@ func agentDispatch(c *ctx, args []string) (*Result, error) {
 	if *host == "" || *role == "" {
 		return nil, usage("--host and --role are required")
 	}
+	if *task != "" && *text == "" && *plan != "" {
+		// In 2.6, --task was the assignment's words, as a 2.6 extension's
+		// instructions still pass the findings to fix. Words that name no task
+		// are read that way.
+		if _, err := c.taskName(*task); err != nil {
+			*text, *task = *task, ""
+		}
+	}
+	if *task == "" && *plan != "" {
+		// A 2.6 dispatch line, as a 2.6 extension's instructions still write
+		// it: --plan with the worktree's --path and no task.
+		t, pl, err := legacyPlan(c, *plan, *path)
+		if err != nil {
+			return nil, err
+		}
+		*task, *plan = t, pl
+	}
 	if *task == "" && (*plan != "" || *role != "explorer") {
 		return nil, usage("--task is required for every role but an explorer answering a question")
 	}
@@ -217,6 +235,9 @@ func agentDispatch(c *ctx, args []string) (*Result, error) {
 		for _, ch := range p.Checks {
 			a.Checks = append(a.Checks, ch.ID+": "+ch.Run)
 		}
+	}
+	if t != nil {
+		a.Record = recordID(t, p)
 	}
 	if a.Repositories, a.Copies, err = dispatchCopies(c, t, p); err != nil {
 		return nil, err
@@ -297,8 +318,8 @@ func dispatchDirectory(c *ctx, path string, p *ws.Plan, copies []workspace.Worki
 		if len(copies) == 0 {
 			return "", fmt.Errorf("plan %s has no working copy on this machine; run task start --plan %s first", p.Slug, p.Slug)
 		}
-		if path != "" {
-			return "", usage("a plan's work happens in its own working copy, so --plan takes no --path")
+		if path != "" && !samePath(c, path, copies[0].Path) {
+			return "", usage("a plan's work happens in its own working copy, %s, so --plan takes no other --path", copies[0].Path)
 		}
 		return copies[0].Path, nil
 	}
@@ -312,4 +333,71 @@ func dispatchDirectory(c *ctx, path string, p *ws.Plan, copies []workspace.Worki
 		return "", fmt.Errorf("%s is not a folder", path)
 	}
 	return strings.TrimRight(path, string(filepath.Separator)), nil
+}
+
+// samePath reports whether path, relative to where the CLI runs, names the
+// folder want.
+func samePath(c *ctx, path, want string) bool {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(c.Dir, path)
+	}
+	a, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	b, err := filepath.EvalSymlinks(want)
+	return err == nil && a == b
+}
+
+// legacyPlan finds the task and plan a 2.6 dispatch line means by --plan alone:
+// a 2.6 plan ID a migrated task keeps as an alias, or a plan name. Where several
+// plans fit, the worktree --path names the one whose working copy it is.
+func legacyPlan(c *ctx, plan, path string) (task, slug string, err error) {
+	names, err := c.w.ListTasks(false)
+	if err != nil {
+		return "", "", err
+	}
+	type found struct{ task, plan string }
+	var fits []found
+	elsewhere := false
+	for _, n := range names {
+		t, err := c.w.LoadTask(n)
+		if err != nil || t.Closed() || t.Cancelled() {
+			continue
+		}
+		var plans []*ws.Plan
+		if slices.Contains(t.Intent.Aliases, plan) {
+			plans = t.Plans
+		} else if p := t.Plan(plan); p != nil {
+			plans = []*ws.Plan{p}
+		}
+		for _, p := range plans {
+			if path != "" {
+				dir := c.w.RepoPath(p.Repo())
+				at := ""
+				if dir != "" {
+					at = gitx.WorktreeOf(dir, t.PlanBranch(p))
+				}
+				if at == "" || !samePath(c, path, at) {
+					elsewhere = true
+					continue
+				}
+			}
+			fits = append(fits, found{t.Name.String(), p.Slug})
+		}
+	}
+	switch len(fits) {
+	case 1:
+		return fits[0].task, fits[0].plan, nil
+	case 0:
+		if elsewhere {
+			return "", "", usage("--plan goes with --task: no open plan %s has its working copy at %s", plan, path)
+		}
+		return "", "", usage("--plan goes with --task: no open task has a plan %s here", plan)
+	}
+	var lines []string
+	for _, f := range fits {
+		lines = append(lines, "--task "+f.task+" --plan "+f.plan)
+	}
+	return "", "", usage("--plan %s fits more than one plan; pass one of: %s", plan, strings.Join(lines, ", "))
 }

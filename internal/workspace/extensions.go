@@ -762,7 +762,11 @@ type HookConfirmation struct {
 
 // HookResult is what one hook point returns.
 type HookResult struct {
-	Point        string            `json:"point"`
+	Point string `json:"point"`
+	// Record is the ID a 2.6 instruction means by the plan's, intent's or
+	// record's ID at this point: the file name a script such as token-usage's
+	// reads. Empty where the point has no record.
+	Record       string            `json:"record,omitempty"`
 	Instructions []HookInstruction `json:"instructions"`
 	// Ran is each script that ran, and what came of it.
 	Ran []HookRun `json:"ran,omitempty"`

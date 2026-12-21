@@ -275,6 +275,9 @@ type Assignment struct {
 	Shared          bool
 	ReviewRequested bool
 	Override        DispatchOverride
+	// Record is the ID an extension's instruction means by the plan's or the
+	// intent's ID, as `extension hooks` gives it.
+	Record string
 }
 
 // WorkingCopy is where one plan's work is on this machine.
@@ -370,6 +373,9 @@ func (s *Store) DispatchTask(a Assignment) (Dispatch, error) {
 	additions := s.roleAdditions(s.V3.Member, a.Role, a.Repositories, a.Role == "planner")
 	if section := s.extensionBrief(a.Role, r, a.Repositories, additions); section != "" {
 		prompt += "\n\n" + section
+		if a.Record != "" {
+			prompt += "\n\nWhere an instruction names a record, a plan's ID or an intent's ID, it is " + a.Record + "."
+		}
 	}
 	prompt += "\n\n# Limits\n\nNever put a secret in a file, a commit or your report. Open no request, merge nothing, deploy nothing, and message nobody. Work on no other task."
 	prompt += "\n\n" + languageBrief(s.authorLanguage(a.Author))

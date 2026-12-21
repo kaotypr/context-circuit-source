@@ -146,6 +146,7 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	if err := plan.apply(root, isRepo); err != nil {
 		return nil, err
 	}
+	missing := carryExtensionCache(root)
 	if isRepo {
 		if _, err := gitx.Run(root, "add", "-A"); err != nil {
 			return nil, err
@@ -156,6 +157,9 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	}
 	r.Say("Done: one commit on branch cc-migrate-3.0.0. Open a workspace request for the team to review; rollback is reverting that commit and reinstalling 2.6.")
 	r.Say("After it is merged, each member's agent pulls, installs 3.0 and runs join MEMBER once on each computer: 3.0 keeps who you are in .local/, which a pull does not bring.")
+	if line := extensionSyncLine(missing); line != "" {
+		r.Say("%s", line)
+	}
 	r.Next = &Next{Offer: "Add a test environment now, and turn on the production gate?", Options: []Option{{Label: "Yes", Covers: "env add, then env set production --after"}, {Label: "Later"}}}
 	return r, nil
 }
@@ -273,7 +277,7 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 		m.say("the team's agent role settings move from .context-circuit/role-tiering.yaml to %s", rolesFile)
 	}
 	if _, err := os.Stat(filepath.Join(root, extensionsFile)); err == nil {
-		m.say("%s stays as it is: an extension written for 2.6 keeps working, its stage names are read as the 3.0 ones, and its scripts ask to be allowed again on each machine", extensionsFile)
+		m.say("%s stays as it is: an extension written for 2.6 keeps working, its stage names are read as the 3.0 ones, this machine's cached copies are copied to .local/extensions/, and its scripts ask to be allowed again on each machine", extensionsFile)
 	}
 	m.ignore = ignoreLines(v3files[".gitignore"])
 	pin := strings.TrimSpace(string(v3files[".cc/CLI_VERSION"]))
