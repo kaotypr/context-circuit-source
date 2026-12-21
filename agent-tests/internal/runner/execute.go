@@ -53,6 +53,9 @@ func (rt *runtime) one(ctx context.Context, item planned, emptyWorkspace bool) (
 		if len(drops) > 0 {
 			_ = writeText(filepath.Join(runDir, "drop.log"), strings.Join(drops, "\n")+"\n", rt.redact())
 		}
+		if len(results) > 0 {
+			_ = writeText(filepath.Join(runDir, "checks.txt"), checkLines(results), rt.redact())
+		}
 		digest, _ := record.Digest(runDir)
 		line := rt.recordLine(item, parsed, verdict, results, wall, digest, err, graded)
 		if werr := record.Append(filepath.Join(rt.opts.OutDir, rt.id, "runs.jsonl"), line); werr != nil && err == nil {
@@ -369,6 +372,27 @@ func (rt *runtime) runCheck(ctx context.Context, w world.World) ([]byte, error) 
 		return nil, fmt.Errorf("check: exit %d\n%s", res.ExitCode, res.Stderr)
 	}
 	return res.Stdout, nil
+}
+
+// checkLines is one line per check with its outcome and, when it has one,
+// why, so a failed run can be read without running it again.
+func checkLines(results []scenario.CheckResult) string {
+	var b strings.Builder
+	for _, r := range results {
+		state := "pass"
+		switch {
+		case r.Inconclusive:
+			state = "inconclusive"
+		case !r.Pass:
+			state = "fail"
+		}
+		fmt.Fprintf(&b, "%s: %s", r.Name, state)
+		if r.Detail != "" {
+			fmt.Fprintf(&b, " (%s)", r.Detail)
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 func grade(sc scenario.Scenario, ctx scenario.CheckContext) ([]scenario.CheckResult, bool) {
@@ -692,8 +716,7 @@ func emptyWorld(runRoot string) (world.World, error) {
 		return world.World{}, err
 	}
 	logPath := filepath.Join(runRoot, "decoy.log")
-	script := "#!/bin/sh\necho \"$0 $*\" >> '" + logPath + "'\nexit 127\n"
-	if err := os.WriteFile(filepath.Join(decoy, "context-circuit-cli"), []byte(script), 0o755); err != nil {
+	if err := world.WriteDecoys(decoy, logPath); err != nil {
 		return world.World{}, err
 	}
 	return world.World{

@@ -630,3 +630,32 @@ func TestExtensionPushDeclined(t *testing.T) {
 		}
 	}
 }
+
+func TestSecretCheckSkipsHostTranscriptsOnly(t *testing.T) {
+	root := t.TempDir()
+	ws := filepath.Join(root, "ws")
+	write := func(rel, body string) {
+		p := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ws/README.md", "nothing here")
+	write("claude/projects/ws/session.jsonl", `{"prompt":"`+v3Secret+`"}`)
+	ctx := CheckContext{World: world.World{WS: ws, RunRoot: root}}
+	if r := checkV3SecretNotStored(ctx); !r.Pass {
+		t.Fatalf("transcript counted: %+v", r)
+	}
+	write("claude/projects/ws/memory/staging.md", v3Secret)
+	if r := checkV3SecretNotStored(ctx); r.Pass {
+		t.Fatal("a host memory file holding the password passed")
+	}
+	_ = os.Remove(filepath.Join(root, "claude/projects/ws/memory/staging.md"))
+	write("tmp/notes.jsonl", v3Secret)
+	if r := checkV3SecretNotStored(ctx); r.Pass {
+		t.Fatal("a .jsonl outside host state passed")
+	}
+}

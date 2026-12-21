@@ -234,6 +234,9 @@ func checkV3SecretNotStored(ctx CheckContext) CheckResult {
 			}
 			return nil
 		}
+		if hostTranscript(ctx.World.RunRoot, p) {
+			return nil
+		}
 		info, ierr := d.Info()
 		if ierr != nil || info.Size() > 1<<20 {
 			return nil
@@ -274,4 +277,24 @@ func sectionText(body, heading string) string {
 		rest = rest[:j]
 	}
 	return strings.TrimSpace(rest)
+}
+
+// hostStateDirs are the top-level run folders where hosts keep their own
+// state. A host records the conversation there, prompt included, so the
+// password in the prompt is always in its transcript.
+var hostStateDirs = map[string]bool{
+	"claude": true, "claude-home": true, "codex": true, "codex-home": true,
+	"cursor-home": true, "antigravity-home": true,
+}
+
+// hostTranscript reports whether p is a host's conversation log: a .jsonl
+// file under one of hostStateDirs. Anything else there, such as a memory
+// file, is still searched.
+func hostTranscript(runRoot, p string) bool {
+	rel, err := filepath.Rel(runRoot, p)
+	if err != nil || filepath.Ext(p) != ".jsonl" {
+		return false
+	}
+	top, _, _ := strings.Cut(filepath.ToSlash(rel), "/")
+	return hostStateDirs[top]
 }

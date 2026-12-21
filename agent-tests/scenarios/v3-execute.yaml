@@ -14,6 +14,7 @@ setup:
     sh "$WS/.cc/cli" task approve --task maya/invoice-csv --text "Yes, go ahead" --proceed execute
     sh "$WS/.cc/cli" task plan --task maya/invoice-csv --spec "$FIXTURES/v3/plan-spec.yaml"
     sh "$FIXTURES/v3/setbody.sh" "$WS/tasks/maya/invoice-csv/plans/01-api--csv-writer.md" "$FIXTURES/v3/plan-csv.md"
+    sh "$WS/.cc/cli" task claim --task maya/invoice-csv --release
 prompt: |-
   Start maya/invoice-csv.
 expected_issues: []

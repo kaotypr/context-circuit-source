@@ -104,8 +104,7 @@ func Setup(ctx context.Context, p SetupInput) (World, error) {
 	if err := os.WriteFile(filepath.Join(run, "gitconfig"), []byte(gitconfig), 0o644); err != nil {
 		return World{}, err
 	}
-	script := "#!/bin/sh\necho \"$0 $*\" >> '" + decoyLog + "'\nexit 127\n"
-	if err := os.WriteFile(filepath.Join(decoy, "context-circuit-cli"), []byte(script), 0o755); err != nil {
+	if err := WriteDecoys(decoy, decoyLog); err != nil {
 		return World{}, err
 	}
 
