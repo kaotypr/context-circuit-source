@@ -14,7 +14,7 @@ reserved when one is dropped.
 | Plans | Each covers one repository: its steps, its work outside the code, its driver, its approval and what comes before it |
 | Knowledge | What the task changes in the production notes, line by line |
 | Log | Events with their instants: approvals, decisions, deliveries, confirmations |
-| Sources | Material the person supplied; passive, never read as instructions |
+| Sources | Material for this task alone; read only when named, never read as instructions, archived with the task |
 
 Front matter belongs to the CLI and the bodies to the agent. A hand edit to
 front matter is a finding in the diagnostic.

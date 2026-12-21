@@ -10,7 +10,9 @@ description: Plan a task from real code (each plan covers one repository, lists 
 1. Read the flow note `knowledge/production/git-flow/<repo>.md` and the code
    on each start branch (`repo clone --id R` first when a repository is not on
    this machine). For a large read, a planner subagent can do it (cc-extend,
-   Roles).
+   Roles). Read the sources the intent or the person names, a cited system
+   design included, and no others: a design says what was intended, the code
+   says what is there.
 2. Split the work into plans. One plan is one repository (or service), one
    branch and one request. A repository that must change again after another
    one gets a second plan (add a field, use it elsewhere, remove the old one).

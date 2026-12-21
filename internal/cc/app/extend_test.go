@@ -178,10 +178,11 @@ func TestStagesTheCLIFires(t *testing.T) {
 func branchOf(t *testing.T, wt string) string { return git(t, wt, "branch", "--show-current") }
 
 // A required extension whose script may not run stops the stage before
-// anything is written.
+// anything is written. The hook names a Windows command too: a hook without
+// one is skipped on Windows before its allow is checked, as documented.
 func TestRequiredExtensionStopsTheStage(t *testing.T) {
 	w := newWorld(t)
-	w.extension("must", "id: must\nmembers: required\nhooks:\n  - at: before close\n    script:\n      run: [./run.sh]\n      on_failure: stop\n", map[string]string{"run.sh": "#!/bin/sh\nexit 0\n"})
+	w.extension("must", "id: must\nmembers: required\nhooks:\n  - at: before close\n    script:\n      run: [./run.sh]\n      run_windows: [powershell, -NoProfile, -Command, exit]\n      on_failure: stop\n", map[string]string{"run.sh": "#!/bin/sh\nexit 0\n"})
 	w.readyTask("maya/limit", "shop", "services/api/**")
 	has(t, w.fail("task", "drop", "--task", "maya/limit"), "stopped this before anything was written", "extension allow --id must")
 	hasNot(t, w.ok("task", "show", "--task", "maya/limit"), "dropped")
@@ -278,7 +279,8 @@ func TestAgentDispatch(t *testing.T) {
 		t.Fatalf("dispatch %+v", d)
 	}
 	has(t, d.Prompt, "# Working directory", "Task: maya/limit\nPlan: p1", "# Intent of maya/limit", "Refunds up to 5M go through.", "Branch: cc/maya/limit")
-	has(t, d.SetupRequired, ".cc/cli")
+	// sh .cc/cli on Unix, powershell … .cc\cli.ps1 on Windows.
+	has(t, d.SetupRequired, filepath.FromSlash(".cc/cli"))
 	hasNot(t, d.Prompt, ".context-circuit", "record ")
 
 	w.jsonOf(&d, "agent", "dispatch", "--host", "claude-code", "--role", "planner", "--task", "maya/limit")

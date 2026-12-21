@@ -361,6 +361,7 @@ func check(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	findings = append(findings, productionNoteFindings(c)...)
+	findings = append(findings, sourceNameFindings(c)...)
 	findings = append(findings, vaultFindings(c)...)
 	findings = append(findings, extensionFindings(c)...)
 	if c.w.Local.Member == "" {
@@ -401,6 +402,33 @@ func productionNoteFindings(c *ctx) []Finding {
 		}
 		res = append(res, Finding{Kind: "warn", Subject: "knowledge/production", Text: fmt.Sprintf("commit %s changed production notes outside a fold (%s)", short(sha), subj), Settle: "re-confirm those notes against the production branch"})
 	}
+	return res
+}
+
+// sourcePath finds a path into the workspace's sources/ or a task's
+// sources/ folder, as a note would write it.
+var sourcePath = regexp.MustCompile(`(^|[^A-Za-z0-9@._/-])((tasks/[^/\s]+/[^/\s]+/)?sources/)`)
+
+// sourceNameFindings reports knowledge notes that name a file under sources/
+// or a task's sources/. Sources are passive and may be archived or moved, while
+// a note outlives them, so a note states the fact instead of pointing there.
+func sourceNameFindings(c *ctx) []Finding {
+	var res []Finding
+	dir := c.w.Path("knowledge")
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".md") {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		if m := sourcePath.FindSubmatch(b); m != nil {
+			r, _ := filepath.Rel(c.w.Root, p)
+			res = append(res, Finding{Kind: "warn", Subject: filepath.ToSlash(r), Text: "the note names " + string(m[2]) + "; sources are passive and may move or be archived", Settle: "state the fact in the note instead of pointing at the source"})
+		}
+		return nil
+	})
 	return res
 }
 

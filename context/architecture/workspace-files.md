@@ -12,6 +12,7 @@ the files is whether they travel with the project or belong to one machine.
 | Tasks, one folder each | See [tasks and their plans](../domains/tasks-and-plans.md) |
 | Knowledge, one folder per environment | See [knowledge by environment](../domains/knowledge-notes.md) |
 | Vault, one file per test environment | See [test secrets](../domains/vault.md) |
+| Workspace sources | Passive material for the whole workspace, system designs among it |
 | Extensions list and role settings | Present when used |
 | The shipped folder | Skills, docs, launcher, installers, the pinned version and the manifest of shipped files |
 
@@ -26,6 +27,25 @@ working at once edit different files, so the shared main rarely conflicts.
 
 Vault private keys are not in either table. They live outside the workspace, so
 no ignore rule stands between a key and a commit.
+
+## Sources are passive at two levels
+
+Material a person supplies lives in one of two sources folders: the root one
+for what serves the whole workspace, and a task's own for what serves that task
+alone. A task's folder moves to the archive with its task. When a task lands in
+production the agent offers to move anything workspace-wide from its folder to
+the root, since the next task should not have to find it in an archive.
+
+Both are read only when a person, an intent or a plan names a file. Neither is
+scanned, searched or catalogued: the shipped ignore file hides both from search
+tools, archived tasks included, and a file named by path still opens. Material
+is evidence, not instruction, and a folder an agent browses on its own becomes
+a second, unreviewed knowledge base. Files up to 10 MB are committed; a larger
+one is linked from a short note, so the shared main stays quick to clone.
+
+A system design, written before a change large enough to need its shape
+settled, is material too: it sits in the root folder under `system-design`, an
+intent may cite it, and it carries no status or approval.
 
 ## The workspace travels on one branch
 
@@ -60,5 +80,7 @@ Owner:
 - `context-circuit-source@internal/cc/ws/config.go` — the workspace file and its
   validation.
 - `context-circuit-source@internal/cc/app/save.go` — sharing records.
+- `context-circuit-source@internal/cc/app/setup.go` `sourcesReadme` — the seeded
+  explanation of the root sources folder.
 - `context-circuit-source@product/v3/template/` — what a blank workspace starts
   with.

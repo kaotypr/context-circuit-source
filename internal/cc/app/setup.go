@@ -165,13 +165,27 @@ func untrackedInitFiles(c *ctx) []string {
 	return paths
 }
 
+// sourcesReadme is the seeded sources/README.md: what belongs here, what
+// belongs in a task's sources/, and how both are read.
+const sourcesReadme = `# Sources
+
+Passive material for the whole workspace: specs, PRDs, exports, screenshots,
+and system designs under system-design/. Material for one task goes in that
+task's own sources/ folder instead, and moves to the archive with it.
+
+The agent reads a file here only when a person, an intent or a plan names it.
+It never scans or searches this folder, which .ignore hides from search, and
+no catalog lists it. Knowledge notes state the facts they need and never point
+here. Commit files up to 10 MB; link anything larger from a short note.
+`
+
 // seedFiles are the files every new workspace gets beside the template's.
 func seedFiles() map[string]string {
 	return map[string]string{
 		".gitignore":                       gitignore(),
 		"knowledge/production/glossary.md": "# Glossary\n\n| Term | Meaning |\n| --- | --- |\n",
 		"tasks/README.md":                  "# Tasks\n\nOne folder per task: tasks/<member>/<slug>/. The CLI writes the front matter; the agent writes the rest.\n",
-		"sources/README.md":                "# Sources\n\nReference material for the whole workspace.\n",
+		"sources/README.md":                sourcesReadme,
 	}
 }
 

@@ -1,0 +1,6 @@
+# Sources are passive material: search tools that read this file skip the
+# workspace's sources/ and every task's, archived tasks included. A file named
+# by path still opens.
+/sources/
+/tasks/*/*/sources/
+/tasks/_archive/*/*/sources/

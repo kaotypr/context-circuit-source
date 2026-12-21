@@ -127,9 +127,14 @@ When the person asked for production and where shows it running there (or
 merged, where no deploy job exists), fold with no extra yes: edit each
 production note the task's knowledge.md names so it describes the new truth,
 then `task fold --task T --note knowledge/production/NOTE.md …`. It deletes
-every copy and stamps completed_at, once. Tell the person, per note, before
-and after in one line each. Then offer to close (`task close`), and later to
-archive (`task archive`).
+every copy and stamps completed_at, once. A note states each fact itself and
+never names a file under `sources/` or the task's `sources/`. Tell the person,
+per note, before and after in one line each.
+
+If the task's `sources/` holds material the whole workspace will need again
+(a system design, a domain export), offer once to move it into the root
+`sources/`; move it only on a yes. Then offer to close (`task close`), and
+later to archive (`task archive`), which takes the task's `sources/` with it.
 
 After archiving, offer to clean: `clean --task T` lists the working copies and
 local branches it would remove from this machine, and what it keeps because
