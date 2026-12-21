@@ -7,8 +7,8 @@ the files is whether they travel with the project or belong to one machine.
 
 | Shared, committed | Holds |
 | --- | --- |
-| Workspace file | Repositories and their services, environments, who may release, borrowed knowledge, schema 4 |
-| Member files, one each | Language, tone, roles, sharing, forge login, public vault key |
+| Workspace file | Repositories and their services, environments, who may release, team descriptions, borrowed knowledge, schema 4 |
+| Member files, one each | Language, tone, roles, teams, sharing, forge login, public vault key |
 | Tasks, one folder each | See [tasks and their plans](../domains/tasks-and-plans.md) |
 | Knowledge, one folder per environment | See [knowledge by environment](../domains/knowledge-notes.md) |
 | Vault, one file per test environment | See [test secrets](../domains/vault.md) |
