@@ -18,8 +18,10 @@ No admin rights are needed. Install for the agent's own OS and architecture.
 2. `init --name N --purpose P --member ID --member-name NAME --role
    maintainer`. Ask the sharing question it returns.
 3. Ask who is on the team; draft a member file each (`member add`), with
-   language, tone (non-technical for people who do not read code) and
-   plan_review. Show them and save on yes.
+   language, tone (non-technical for people who do not read code),
+   plan_review and their teams if the team works in more than one
+   (`--team T`, repeatable; `team set --id T --about TEXT` describes one).
+   Show them and save on yes.
 4. For each repository: clone it, then `repo propose --path P` reads its
    branches, tags and pipelines. Show the proposal (services, each one's live
    branch or tag, deploy jobs, and that work starts from each service's live
@@ -47,9 +49,16 @@ signed in, start `gh auth login --web` (or `glab auth login`) yourself and tell
 them to finish it in the browser window that opens. Clone the workspace,
 install the pinned CLI, then `join MEMBER`: it saves their own gh or glab
 login in their member file. Ask the sharing question it returns, in their
-language. If `join` says the workspace has test secrets, offer to make this
+language. Then ask, skippable, "Which team are you on?", offering the teams
+`team list` shows; save an answer with `member set --id MEMBER --team T`.
+If `join` says the workspace has test secrets, offer to make this
 computer's vault key (`vault key`), then tell them a teammate's agent will let
 them in. Code repositories are cloned only when a task needs them.
+
+A maintainer can change teams in plain words ("put Rina on the payments
+team"): `member set --id rina --team payments`, repeating `--team` for each
+team she keeps; `--team ""` clears them. Teams only inform the agent; they
+never allow or block anything.
 
 After joining on any machine, `agent setup` writes the role definitions and
 extension skills, when the workspace uses them.
