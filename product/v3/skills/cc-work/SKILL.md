@@ -79,7 +79,8 @@ waiting for it does not hold up the others, and editing it asks again.
    prepare --task T --plan P` makes it again on the same branch.
 2. Work in each working copy, following its plan, yourself or with one worker
    subagent per plan (cc-extend, Roles). Every commit message ends
-   with two trailer lines, `Task: <member>/<slug>` and `Plan: <plan>`. Push
+   with two trailer lines, `Task: <member>/<slug>` and `Plan: <plan>`, and
+   carries no co-author or other attribution line. Push
    each branch after committing unless the workspace sets `keep_work: local`.
    If an earlier plan in the same repository gains commits later, merge its
    branch into the later plan's branch.

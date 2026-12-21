@@ -72,6 +72,8 @@ as agent-checked). A bare "ok" never records a check; the CLI refuses it.
 - Never commit to a code repository outside the task's own branches. Never
   rebase a pushed branch, force push, reset, stash or discard work. Every task
   commit carries the trailer lines `Task: <member>/<slug>` and `Plan: <plan>`.
+  No commit, request or comment carries agent attribution: no co-author,
+  "generated with" or agent-credit line.
 - Never build on code no task owns without a person's recorded decision
   (`task decide`).
 - No secrets in any record. Test accounts are a reference, never a value.
