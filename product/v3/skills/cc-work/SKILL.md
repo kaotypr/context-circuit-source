@@ -72,7 +72,9 @@ waiting for it does not hold up the others, and editing it asks again.
 ## Work
 
 1. `task start --task T` (add `--size-ok` only after the person's yes above
-   the size limit). It cuts each plan's branch from the freshly fetched start
+   the size limit). After a plan-only approval, record the person's yes to
+   start with `task approve --proceed execute` first; start refuses until then,
+   and refuses a plan still at its skeleton. It cuts each plan's branch from the freshly fetched start
    branch and prepares working copies under `.worktrees/`. A second plan in
    the same repository starts from the earlier plan's branch, so it waits: run
    `task start` again once that work is done. Say the order it reports; never
