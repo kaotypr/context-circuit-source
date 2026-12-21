@@ -10,6 +10,7 @@ product/v3/template/ignore.in .ignore
 product/v3/template/roles.yaml roles.yaml
 product/v3/docs/how-it-works.md .cc/docs/how-it-works.md
 product/v3/docs/commands.md .cc/docs/commands.md
+product/v3/docs/flow.md .cc/docs/flow.md
 product/v3/launcher/cli.sh .cc/cli
 product/v3/launcher/cli.ps1 .cc/cli.ps1
 product/launcher/gitattributes .cc/.gitattributes
