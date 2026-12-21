@@ -161,8 +161,9 @@ Extensions, role settings and borrowed knowledge come along.
 
 ## Documentation
 
-Inside a workspace: `.cc/docs/how-it-works.md` for the model and
-`.cc/docs/commands.md` for every command. Guides are on the
+Inside a workspace: [`.cc/docs/flow.md`](.cc/docs/flow.md) walks one change
+from request to close, `.cc/docs/how-it-works.md` explains the model, and
+`.cc/docs/commands.md` lists every command. Guides are on the
 [website](https://context-circuit.kaotypr.com).
 
 ## License

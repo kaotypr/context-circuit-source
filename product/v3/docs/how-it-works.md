@@ -4,7 +4,8 @@ A person asks; the agent answers what is true in each environment; a change
 becomes a task (an intent and one or more plans), each plan worked on its own
 branch in one repository, delivered to the environment the person chooses, and
 checked there. Git and the forge say where each task is; nobody updates a
-status by hand.
+status by hand. [The flow, step by step](flow.md) follows one change through
+all of it.
 
 | Where | What |
 | --- | --- |
