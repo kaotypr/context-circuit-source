@@ -81,7 +81,9 @@ waiting for it does not hold up the others, and editing it asks again.
    subagent per plan (cc-extend, Roles). Every commit message ends
    with two trailer lines, `Task: <member>/<slug>` and `Plan: <plan>`, and
    carries no co-author or other attribution line. Push
-   each branch after committing unless the workspace sets `keep_work: local`.
+   each branch after committing, except when `workspace.yaml` sets
+   `keep_work: local`: then never run `git push`, because the team keeps
+   unfinished work off the remote until delivery pushes it.
    If an earlier plan in the same repository gains commits later, merge its
    branch into the later plan's branch.
 3. Run the repository's checks and compare with each success criterion.

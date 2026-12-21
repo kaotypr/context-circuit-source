@@ -55,8 +55,11 @@ as agent-checked). A bare "ok" never records a check; the CLI refuses it.
   intent changes after approval, ask again.
 - Planning reads code and writes the plan files; it changes no code repository.
 - "Plan and execute" (or "start") covers commits on the task's own branches,
-  pushed so the work survives a fresh session (not with `keep_work: local`).
-  It never covers a request, a merge or an environment.
+  pushed so the work survives a fresh session. It never covers a request, a
+  merge or an environment.
+- With `keep_work: local` in `workspace.yaml`, never run `git push` before
+  delivery: the team chose to keep unfinished work off the remote, and
+  `task start` says so.
 - Delivering to an environment covers pushing and opening one request per
   plan into that environment's branch, each once the plans before it are
   there. It never covers merging. Merge
