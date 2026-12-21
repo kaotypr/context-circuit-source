@@ -4,7 +4,7 @@ set -eu
 [ "$#" -le 1 ] || { printf 'usage: check-release.sh [new-release-output-dir]\n' >&2; exit 2; }
 source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$source_root"
-for script in scripts/*.sh product/skills/cc-cli/scripts/*.sh product/launcher/cli.sh; do sh -n "$script"; done
+for script in scripts/*.sh product/skills/cc-cli/scripts/*.sh product/launcher/cli.sh product/v3/launcher/*.sh; do sh -n "$script"; done
 go test ./...
 go vet ./...
 sh scripts/check-release-version.sh
@@ -19,6 +19,11 @@ sh scripts/build-dist.sh "$version" "$release_output/workspace"
 cli_version=$(sh scripts/release-version.sh cli)
 sh scripts/build-cli.sh "$cli_version" "$release_output/cli" > "$work/build-cli.log"
 cat "$work/build-cli.log"
+# Where a workspace keeps its pin, launcher and installer.
+case "$cli_version" in
+  2.*) meta=.context-circuit installer=.agents/skills/cc-cli/scripts/install.sh ;;
+  *) meta=.cc installer=.cc/install.sh ;;
+esac
 # A variant version builds and installs under its own command name; the build
 # says which, so this check never derives it separately.
 cli_command=$(sed -n 's/^cli_command: //p' "$work/build-cli.log")
@@ -55,16 +60,19 @@ tar -xzf "$release_output/workspace/context-circuit-$version.tar.gz" -C "$work/s
 "$cc_binary" --workspace "$work/seed" init --name Seed --purpose Fixture --member fixture --member-name Fixture >/dev/null
 "$cc_binary" --workspace "$work/seed" --json check
 # The published template pins the CLI version this release built.
-[ "$(tr -d '[:space:]' < "$work/seed/.context-circuit/CLI_VERSION")" = "$cli_version" ]
+[ "$(tr -d '[:space:]' < "$work/seed/$meta/CLI_VERSION")" = "$cli_version" ]
 # Exercise the shipped installer with the real native CLI archive in isolation.
-sh "$work/seed/.agents/skills/cc-cli/scripts/install.sh" --version "$cli_version" \
+sh "$work/seed/$installer" --version "$cli_version" \
   --bin-dir "$work/installed" \
   --archive "$release_output/cli/$cli_command-v$cli_version-$(go env GOOS)-$(go env GOARCH).tar.gz" \
   --checksums "$release_output/cli/SHA256SUMS"
 "$work/installed/$cli_command" --workspace "$work/seed" --json check
 # The shipped launcher finds the store the shipped installer just filled, for the
 # version the seed pins.
-CONTEXT_CIRCUIT_BIN_DIR="$work/installed" sh "$work/seed/.context-circuit/cli" --json check
+CONTEXT_CIRCUIT_BIN_DIR="$work/installed" sh "$work/seed/$meta/cli" --json check
+# A workspace this CLI makes from nothing pins the same version.
+"$cc_binary" --workspace "$work/workspace" version >/dev/null
+[ "$(tr -d '[:space:]' < "$work/workspace/$meta/CLI_VERSION")" = "$cli_version" ]
 # Building into an existing output must fail without deleting its contents.
 mkdir "$work/protected-dist"
 printf 'preserve me\n' > "$work/protected-dist/sentinel"

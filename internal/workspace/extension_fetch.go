@@ -74,7 +74,7 @@ func (s *Store) fetchExtension(ctx context.Context, entry ExtensionEntry) (strin
 	if !commitPattern.MatchString(src.Commit) {
 		return "", fmt.Errorf("%s records no resolved commit; record one with `extension update --id %s --ref %s`", entry.ID, entry.ID, src.Ref)
 	}
-	rel := cacheCheckout(entry.ID, src.Commit)
+	rel := s.cacheCheckout(entry.ID, src.Commit)
 	final, err := s.Path(rel)
 	if err != nil {
 		return "", err
@@ -158,7 +158,7 @@ func (s *Store) SyncExtensions(ctx context.Context, prune bool) (SyncResult, err
 			continue
 		}
 		if commitPattern.MatchString(entry.Source.Commit) {
-			keep[cacheCheckout(entry.ID, entry.Source.Commit)] = true
+			keep[s.cacheCheckout(entry.ID, entry.Source.Commit)] = true
 		}
 		loaded := s.loadExtension(entry, 0)
 		state.Status = "cached"
@@ -191,7 +191,7 @@ func (s *Store) SyncExtensions(ctx context.Context, prune bool) (SyncResult, err
 
 // pruneExtensionCache removes every cached commit not in keep.
 func (s *Store) pruneExtensionCache(keep map[string]bool) ([]string, error) {
-	root, err := s.Path(extensionCache)
+	root, err := s.Path(s.localPath("extensions"))
 	if err != nil {
 		return nil, err
 	}
@@ -213,7 +213,7 @@ func (s *Store) pruneExtensionCache(keep map[string]bool) ([]string, error) {
 		}
 		left := 0
 		for _, commit := range commits {
-			rel := extensionCache + "/" + id.Name() + "/" + commit.Name()
+			rel := s.localPath("extensions") + "/" + id.Name() + "/" + commit.Name()
 			if keep[rel] {
 				left++
 				continue

@@ -362,6 +362,23 @@ func parseIssues(raw []byte) ([]string, error) {
 	if err := json.Unmarshal(raw, &probe); err != nil || probe == nil {
 		return nil, fmt.Errorf("check output is not JSON")
 	}
+	if rawData, ok := probe["data"]; ok {
+		// A 3.0 check: {"data": [{"kind", "subject", "text"}, ...]}.
+		var findings []struct {
+			Kind, Subject, Text string
+		}
+		if bytes.Equal(bytes.TrimSpace(rawData), []byte("null")) {
+			return []string{}, nil
+		}
+		if err := json.Unmarshal(rawData, &findings); err != nil {
+			return nil, fmt.Errorf("check output is not JSON")
+		}
+		out := []string{}
+		for _, f := range findings {
+			out = append(out, f.Subject+": "+f.Text)
+		}
+		return out, nil
+	}
 	rawIssues, ok := probe["issues"]
 	if !ok || bytes.Equal(bytes.TrimSpace(rawIssues), []byte("null")) {
 		return nil, fmt.Errorf("issues field is missing")

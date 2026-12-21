@@ -279,9 +279,9 @@ func (s *Store) ExtensionStates() ([]ExtensionState, error) {
 				}
 			}
 		case extensionUncached, extensionUnavailable:
-			state.State, state.Reason = "unavailable", loaded.Problem+"; "+extensionRemedy(loaded)
+			state.State, state.Reason = "unavailable", loaded.Problem+"; "+s.extensionRemedy(loaded)
 		default:
-			state.State, state.Reason = "invalid", loaded.Problem+"; "+extensionRemedy(loaded)
+			state.State, state.Reason = "invalid", loaded.Problem+"; "+s.extensionRemedy(loaded)
 		}
 		states = append(states, state)
 	}
@@ -364,7 +364,7 @@ func (s *Store) extensionIssues() (issues, unchecked []Finding) {
 				"`extension sync`"))
 			continue
 		case extensionNewerCLI:
-			issues = append(issues, found(label+": "+loaded.Problem, "upgrade the CLI through `.agents/skills/cc-cli/SKILL.md`"))
+			issues = append(issues, found(label+": "+loaded.Problem, "upgrade the CLI through `"+s.cliSkill()+"`"))
 			continue
 		case extensionEscapes:
 			issues = append(issues, found(label+": "+loaded.Problem,

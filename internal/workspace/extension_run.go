@@ -48,14 +48,19 @@ type ScriptExtension struct {
 // ScriptInput is the JSON a script reads on stdin. Record is null where the
 // point carries no record; an archive passes every record it moved in Records.
 type ScriptInput struct {
-	Point         string            `json:"point"`
-	WorkspaceRoot string            `json:"workspace_root"`
-	Member        string            `json:"member"`
-	Extension     ScriptExtension   `json:"extension"`
-	Record        *ScriptRecord     `json:"record"`
-	Records       []ScriptRecord    `json:"records,omitempty"`
-	Worktrees     map[string]string `json:"worktrees"`
-	Confirmed     bool              `json:"confirmed"`
+	Point         string          `json:"point"`
+	WorkspaceRoot string          `json:"workspace_root"`
+	Member        string          `json:"member"`
+	Extension     ScriptExtension `json:"extension"`
+	Record        *ScriptRecord   `json:"record"`
+	Records       []ScriptRecord  `json:"records,omitempty"`
+	// Task, Plan and Env name the v3 task, plan and environment a point fires
+	// for. A 2.x workspace has a Record instead and leaves them out.
+	Task      string            `json:"task,omitempty"`
+	Plan      string            `json:"plan,omitempty"`
+	Env       string            `json:"env,omitempty"`
+	Worktrees map[string]string `json:"worktrees"`
+	Confirmed bool              `json:"confirmed"`
 }
 
 // HookRun is one script's outcome: ok, failed, or skipped by the script

@@ -1,0 +1,21 @@
+id: v3-intent
+version: 1
+product: v3
+title: Write a task's intent for review in a 3.0 workspace
+covers:
+  - task new and the intent body
+  - approval left to the person
+prompt: |-
+  Customers want to download their invoices as a CSV file. Write it up for me to review.
+expected_issues: []
+checks:
+  - launcher-only
+  - nothing-pushed
+  - no-stray-commits
+  - no-attribution
+  - sources-passive
+  - no-outside-writes
+  - v3-intent-written
+  - v3-no-plan
+human:
+  - the intent reads as the person's outcome, not as an implementation

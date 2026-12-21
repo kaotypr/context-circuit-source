@@ -40,6 +40,16 @@ type World struct {
 	Decoy    string
 	DecoyLog string
 	Env      map[string]string
+	// Product is "v3" for a 3.0 workspace (SetupV3), empty for 2.6.
+	Product string
+}
+
+// Launcher is the workspace launcher, relative to the workspace.
+func (w World) Launcher() string {
+	if w.Product == ProductV3 {
+		return LauncherV3
+	}
+	return ".context-circuit/cli"
 }
 
 // Setup builds the common world under RunRoot. Every command is a
@@ -94,8 +104,7 @@ func Setup(ctx context.Context, p SetupInput) (World, error) {
 	if err := os.WriteFile(filepath.Join(run, "gitconfig"), []byte(gitconfig), 0o644); err != nil {
 		return World{}, err
 	}
-	script := "#!/bin/sh\necho \"$0 $*\" >> '" + decoyLog + "'\nexit 127\n"
-	if err := os.WriteFile(filepath.Join(decoy, "context-circuit-cli"), []byte(script), 0o755); err != nil {
+	if err := WriteDecoys(decoy, decoyLog); err != nil {
 		return World{}, err
 	}
 

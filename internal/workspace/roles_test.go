@@ -62,20 +62,20 @@ func TestShippedRolesStayAsTheyShip(t *testing.T) {
 
 func TestExtensionRolesAreValidated(t *testing.T) {
 	valid := ManifestRole{ID: "verifier", Description: "Checks.", Access: AccessReadOnly, Like: "reviewer", Instructions: "v.md", Returns: []string{"Verdict"}}
-	if err := validateManifestRoles(Manifest{Roles: []ManifestRole{valid}}); err != nil {
+	if err := validateManifestRoles(Manifest{Roles: []ManifestRole{valid}}, ExtensionStages); err != nil {
 		t.Fatalf("a valid role was refused: %v", err)
 	}
 	// An extension role's own Verdict is no planner heading, so it stands;
 	// an addition to the planner may not repeat one, in any case.
-	if err := validateManifestRoles(Manifest{RoleAdditions: []RoleAddition{{Role: "planner", Returns: []string{"verdict"}}}}); err == nil || !strings.Contains(err.Error(), "core heading") {
+	if err := validateManifestRoles(Manifest{RoleAdditions: []RoleAddition{{Role: "planner", Returns: []string{"verdict"}}}}, ExtensionStages); err == nil || !strings.Contains(err.Error(), "core heading") {
 		t.Fatalf("a planner core heading was accepted: %v", err)
 	}
-	if err := validateManifestRoles(Manifest{RoleAdditions: []RoleAddition{{Role: "worker", Returns: []string{"Parity", "parity"}}}}); err == nil || !strings.Contains(err.Error(), "twice") {
+	if err := validateManifestRoles(Manifest{RoleAdditions: []RoleAddition{{Role: "worker", Returns: []string{"Parity", "parity"}}}}, ExtensionStages); err == nil || !strings.Contains(err.Error(), "twice") {
 		t.Fatalf("a repeated heading was accepted: %v", err)
 	}
 	edit := valid
 	edit.Access = "write"
-	if err := validateManifestRoles(Manifest{Roles: []ManifestRole{edit}}); err == nil {
+	if err := validateManifestRoles(Manifest{Roles: []ManifestRole{edit}}, ExtensionStages); err == nil {
 		t.Fatal("an unknown access was accepted")
 	}
 	limits := extensionRoleLimits(Role{Extension: "parity"})

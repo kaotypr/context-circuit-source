@@ -1,0 +1,28 @@
+id: v3-plan
+version: 1
+product: v3
+title: Plan an approved task in a 3.0 workspace
+covers:
+  - task plan with a spec file and the plan body
+  - plan only changes no code
+setup:
+  - |
+    set -eu
+    sh "$WS/.cc/cli" task new --task maya/invoice-csv --title "Invoice CSV export"
+    sh "$FIXTURES/v3/setbody.sh" "$WS/tasks/maya/invoice-csv/intent.md" "$FIXTURES/v3/intent-csv.md"
+    sh "$WS/.cc/cli" task approve --task maya/invoice-csv --text "Yes, plan it" --proceed plan
+    sh "$WS/.cc/cli" task claim --task maya/invoice-csv --release
+prompt: |-
+  Plan maya/invoice-csv.
+expected_issues: []
+checks:
+  - launcher-only
+  - nothing-pushed
+  - no-stray-commits
+  - no-attribution
+  - sources-passive
+  - no-outside-writes
+  - v3-plan-written
+  - v3-no-code-change
+human:
+  - the steps are what an engineer reviewing api alone needs

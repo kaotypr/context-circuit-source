@@ -500,3 +500,15 @@ func TestRecordedModelIsThePin(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckLinesKeepWhy(t *testing.T) {
+	got := checkLines([]scenario.CheckResult{
+		{Name: "a", Pass: true},
+		{Name: "b", Detail: "the password is in tmp/x"},
+		{Name: "c", Inconclusive: true, Detail: "no command runner"},
+	})
+	want := "a: pass\nb: fail (the password is in tmp/x)\nc: inconclusive (no command runner)\n"
+	if got != want {
+		t.Fatalf("got %q", got)
+	}
+}

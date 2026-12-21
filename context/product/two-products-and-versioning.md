@@ -21,7 +21,12 @@ so a variant never repoints the public command.
 They change for different reasons and at different rates. A wording fix in the
 shared instruction should not force anyone to reinstall a binary, and a
 filesystem-cloning fix should not force a workspace to adopt new instructions.
-Coupling them would make every release the larger of the two. Changing either
+Coupling them would make every release the larger of the two.
+
+From 3.0 a workspace takes both in one commit: the CLI holds the template it was
+built with, and [upgrade](../domains/upgrade-and-migration.md) writes those files
+and the pin together. The two version files remain, and a release that changes
+one side only can still publish one side only. Changing either
 version file does not publish; publication is explicitly invoked.
 
 ## Per-workspace pinning
@@ -49,6 +54,9 @@ was installed last, reads the pin first:
   change that would migrate the workspace schema or that crosses release lines.
   Nothing overrides that refusal: `CC_CLI_VERSION=local` keeps the running CLI
   and skips only the hand-off.
+
+A 3.x CLI does the same in a workspace still on 2.6, by running the 2.6 commands
+there.
 
 Warning and carrying on is how a newer CLI once moved a workspace to a schema
 its members' pinned CLIs refused, which is why those two changes are refused
@@ -140,15 +148,10 @@ the authority, the embedding reads only what that manifest names, and the
 release check verifies the embedded inventory against it so the seed cannot
 drift from the shipped template by accident.
 
-An initialized workspace is never automatically rewritten, with one exception: a
-schema 2 workspace's shared ID file is split into one file per member, and the
-schema moved to 3, by the first changing command a CLI from 2.4.0 on runs there.
-Older CLIs refuse schema 3, so that split is a cut-over every member upgrades
-through.
-
-A template delta that deletes the shared ID file or changes the schema version
-is therefore read and not applied. The CLI migrates both, and applying the
-deletion by hand would drop reservations no record file holds.
+A 3.x workspace is never rewritten without a person's yes. Version 3.0 and the
+releases after it are built from their own manifest, and the 2.6 one stays for
+as long as that line gets patches from this checkout. A release candidate pins
+itself, since the stable version it precedes cannot be installed yet.
 
 Owner:
 
@@ -156,13 +159,13 @@ Owner:
   and the guard that refuses a migrating or cross-line change.
 - `context-circuit-source@internal/cli/release_line.go` — the release-line rule
   and the command name each line installs as.
-- `context-circuit-source@product/launcher/` — the workspace launcher that runs
+- `context-circuit-source@product/v3/launcher/` — the workspace launcher that runs
   exactly the pinned version.
 - `context-circuit-source@scripts/release-version.sh` — each product's effective
   version, plain or labeled.
-- `context-circuit-source@product/skills/cc-cli/` — the installer, its version
-  store, and the pinned resolution.
-- `context-circuit-source@scripts/release-manifest.txt` — the exact
+- `context-circuit-source@assets_v3.go` — the template a CLI holds and the version
+  it pins.
+- `context-circuit-source@scripts/release-manifest-v3.txt` — the exact
   source-to-output mapping the embedded seed is built from.
 - `context-circuit-source@VERSION`, `context-circuit-source@CLI_VERSION` — the
   two independent version lines.

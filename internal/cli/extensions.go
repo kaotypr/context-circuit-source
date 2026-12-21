@@ -137,7 +137,7 @@ var repositoryStages = []string{"prepare", "implement", "review", "deliver"}
 
 // runExtensionHooks resolves one hook point for a stage the CLI does not see.
 func runExtensionHooks(ctx context.Context, s *workspace.Store, in *input) (any, error) {
-	point, err := workspace.NewHookPoint(in.get("stage"), in.get("when"))
+	point, err := s.HookPointFor(in.get("stage"), in.get("when"))
 	if err != nil {
 		return nil, err
 	}
