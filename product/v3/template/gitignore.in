@@ -1,6 +1,8 @@
 .local/
 repositories/
 .worktrees/
+# Machine-only files a 2.6 extension writes, such as token-usage's entries.
+/.context-circuit/local/
 
 # Written on each machine by agent setup; see .cc/skills/cc-extend.
 /.codex/agents/cc-*.toml

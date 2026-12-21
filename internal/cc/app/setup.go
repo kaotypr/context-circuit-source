@@ -235,6 +235,9 @@ func join(c *ctx, args []string) (*Result, error) {
 	if line := vaultKeyLine(c, m); line != "" {
 		r.Say("%s", line)
 	}
+	if line := extensionSyncLine(carryExtensionCache(c.w.Root)); line != "" {
+		r.Say("%s", line)
+	}
 	if m.Save == nil {
 		r.Next = &Next{
 			Offer:   "Share your work with the team automatically? Your tasks and any setting or note you ask to change are pushed straight to main.",

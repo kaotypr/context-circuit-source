@@ -504,6 +504,9 @@ func extensionHooks(c *ctx, args []string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if sc.Record != nil && len(res.Instructions) > 0 {
+		res.Record = sc.Record.ID
+	}
 	r := &Result{Data: res}
 	sayHooks(r.Say, res)
 	if len(r.Lines) == 0 {
@@ -511,7 +514,7 @@ func extensionHooks(c *ctx, args []string) (*Result, error) {
 	}
 	r.Lines = dedupe(r.Lines)
 	if sc.Record != nil && len(res.Instructions) > 0 {
-		r.Say("Where an instruction names a record, it is %s.", sc.Record.ID)
+		r.Say("Where an instruction names a record, a plan's ID or an intent's ID, it is %s.", sc.Record.ID)
 	}
 	if n := len(res.ConfirmationRequired); n > 0 {
 		q := res.ConfirmationRequired[0]
@@ -653,4 +656,83 @@ func extensionFindings(c *ctx) []Finding {
 		out = append(out, Finding{Kind: "warn", Subject: "extensions", Text: f.Issue, Settle: f.Resolve})
 	}
 	return out
+}
+
+// carryExtensionCache copies the 2.6 cache of each pinned extension commit,
+// .context-circuit/local/extensions/, to where 3.0 reads it, .local/extensions/,
+// so a migrated workspace keeps its extensions on a machine that already had
+// them. The 2.6 copy stays, for a rollback. It returns the IDs whose commit
+// this machine still lacks, which `extension sync` fetches. Trust is not
+// carried: each machine allows scripts again.
+func carryExtensionCache(root string) []string {
+	b, err := os.ReadFile(filepath.Join(root, extensionsFile))
+	if err != nil {
+		return nil
+	}
+	var file struct {
+		Extensions []struct {
+			ID     string `yaml:"id"`
+			Source struct {
+				Commit string `yaml:"commit"`
+			} `yaml:"source"`
+		} `yaml:"extensions"`
+	}
+	if yaml.Unmarshal(b, &file) != nil {
+		return nil
+	}
+	var missing []string
+	for _, e := range file.Extensions {
+		if e.Source.Commit == "" || strings.ContainsAny(e.ID+e.Source.Commit, `/\.`) {
+			continue // a folder extension, or a name that is not a plain one
+		}
+		dst := filepath.Join(root, ".local", "extensions", e.ID, e.Source.Commit)
+		if _, err := os.Stat(dst); err == nil {
+			continue
+		}
+		src := filepath.Join(root, ".context-circuit", "local", "extensions", e.ID, e.Source.Commit)
+		if info, err := os.Stat(src); err != nil || !info.IsDir() || copyTree(src, dst) != nil {
+			_ = os.RemoveAll(dst)
+			missing = append(missing, e.ID)
+		}
+	}
+	return missing
+}
+
+// copyTree copies a folder of regular files and folders, keeping file modes.
+// A link is skipped: a cached checkout has none it needs.
+func copyTree(from, to string) error {
+	return filepath.WalkDir(from, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(from, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(to, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, info.Mode().Perm())
+	})
+}
+
+// extensionSyncLine tells a person what a machine still needs for the
+// extensions it lacks, or is empty when it lacks none.
+func extensionSyncLine(missing []string) string {
+	if len(missing) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("This machine does not have %s yet: run `extension sync`, then `agent setup`. Scripts ask to be allowed again on each machine.", strings.Join(missing, ", "))
 }

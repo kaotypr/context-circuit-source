@@ -76,6 +76,31 @@ may be switched off. A workspace with no
 extensions prints no such lines, which is how an agent there knows the rule does
 not apply.
 
+## Extensions written for 2.6
+
+A 2.6 extension keeps working unchanged in a 3.0 workspace; the 3.0 side
+carries what its text assumes, so its author never has to ship a second version:
+
+- Its stage names are read as the 3.0 ones, `implement` as `work`.
+- Its instructions say "the plan's ID" or "the intent's ID", which 3.0 has no
+  more. A point, and a brief that carries an extension's instructions, name the
+  record ID a script receives (`member--slug`, with `--plan` for a plan), so an
+  agent writes what a script later reads under one name.
+- Its machine-local files stay in the 2.6 local folder, which the 3.0
+  `.gitignore` keeps ignoring.
+- Its instructions dispatch with `--plan PLAN --path WORKTREE` and no task.
+  `agent dispatch` finds the open task by a 2.6 ID a migrated task keeps, or by
+  the plan name, narrowed by the working copy the path names; `--path` may name
+  the plan's own working copy and no other folder. A `--task` that names no
+  task is the 2.6 assignment's words, as a repair loop passes its findings, and
+  is read as `--text`.
+- `migrate` copies the commits this machine already fetched into the 3.0 cache,
+  and `migrate` and `join` name those a machine still lacks. Script trust is
+  not carried: each machine allows again, as a new version would.
+
+What changed for an extension is the CLI's `--json` shape: every result is
+under `data`. A script that reads the CLI's own JSON reads it there.
+
 ## Roles an extension adds
 
 An extension may declare agent roles and add to the four shipped ones. A
