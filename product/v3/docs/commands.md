@@ -79,10 +79,13 @@ init --name NAME --purpose TEXT --member ID --member-name NAME [--role ROLE ...]
 
 join MEMBER                  be this member on this machine; saves your own gh or glab login in your member file
 
-member add --id ID --name NAME [--language L] [--tone T] [--role R ...] [--plan-review plan|execute] write a member file
-member set --id ID [--name N] [--language L] [--tone T] [--role R ...] [--plan-review plan|execute] change a member file
+member add --id ID --name NAME [--language L] [--tone T] [--role R ...] [--team T ...] [--plan-review plan|execute] write a member file
+member set --id ID [--name N] [--language L] [--tone T] [--role R ...] [--team T ...] [--plan-review plan|execute] change a member file; --team "" clears the teams
 member share --yes|--no      record the active member's answer to sharing their work with the team as they go
-member list                  every member and who may release to production
+member list                  every member, their teams and who may release to production
+
+team set --id TEAM --about TEXT describe a team in workspace.yaml (teams are context for the agent, never a gate)
+team list                    every team, what it is about and who is on it
 
 release set ENTRY ... (member IDs or role:NAME) who may ask for a production delivery
 

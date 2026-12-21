@@ -20,10 +20,12 @@ func init() {
 		command{name: "version", summary: "print the CLI version", run: version, noWorkspace: true},
 		command{name: "init", usage: "--name NAME --purpose TEXT --member ID --member-name NAME [--role ROLE ...]", summary: "make this folder a schema 4 workspace with production only and its first member", run: initCmd, noWorkspace: true},
 		command{name: "join", usage: "MEMBER", summary: "be this member on this machine; saves your own gh or glab login in your member file", run: join},
-		command{name: "member add", usage: "--id ID --name NAME [--language L] [--tone T] [--role R ...] [--plan-review plan|execute]", summary: "write a member file", run: memberAdd},
-		command{name: "member set", usage: "--id ID [--name N] [--language L] [--tone T] [--role R ...] [--plan-review plan|execute]", summary: "change a member file", run: memberSet},
+		command{name: "member add", usage: "--id ID --name NAME [--language L] [--tone T] [--role R ...] [--team T ...] [--plan-review plan|execute]", summary: "write a member file", run: memberAdd},
+		command{name: "member set", usage: "--id ID [--name N] [--language L] [--tone T] [--role R ...] [--team T ...] [--plan-review plan|execute]", summary: "change a member file; --team \"\" clears the teams", run: memberSet},
 		command{name: "member share", usage: "--yes|--no", summary: "record the active member's answer to sharing their work with the team as they go", run: memberShare},
-		command{name: "member list", summary: "every member and who may release to production", run: memberList},
+		command{name: "member list", summary: "every member, their teams and who may release to production", run: memberList},
+		command{name: "team set", usage: "--id TEAM --about TEXT", summary: "describe a team in workspace.yaml (teams are context for the agent, never a gate)", run: teamSet},
+		command{name: "team list", summary: "every team, what it is about and who is on it", run: teamList},
 		command{name: "release set", usage: "ENTRY ... (member IDs or role:NAME)", summary: "who may ask for a production delivery", run: releaseSet},
 		command{name: "repo propose", usage: "--path PATH", summary: "read a repository's branches, tags and pipelines and propose services, branches and the start branch (writes nothing)", run: repoPropose},
 		command{name: "repo connect", usage: "--id ID --path PATH [--url URL] --production-branch B [--start B] [--service NAME=PATH ...] [--service-branch NAME:ENV=B ...] [--service-release NAME:ENV=PATTERN ...] [--service-deploy NAME:ENV=JOB ...] [--service-start NAME=B ...]", summary: "save a repository as the maintainer confirmed it", run: repoConnect},
@@ -273,8 +275,9 @@ func memberWrite(c *ctx, args []string, add bool) (*Result, error) {
 	lang := fs.String("language", "\x00", "")
 	tone := fs.String("tone", "\x00", "")
 	review := fs.String("plan-review", "\x00", "")
-	var roles multi
+	var roles, teams multi
 	fs.Var(&roles, "role", "")
+	fs.Var(&teams, "team", "")
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
@@ -314,6 +317,9 @@ func memberWrite(c *ctx, args []string, add bool) (*Result, error) {
 	if len(roles) > 0 {
 		m.Roles = append([]string(nil), roles...)
 	}
+	if len(teams) > 0 {
+		m.Teams = ws.CleanTeams(teams)
+	}
 	unlock, err := c.w.Lock()
 	if err != nil {
 		return nil, err
@@ -326,6 +332,9 @@ func memberWrite(c *ctx, args []string, add bool) (*Result, error) {
 	desc := m.Name
 	if len(m.Roles) > 0 {
 		desc += ": " + strings.Join(m.Roles, ", ")
+	}
+	if len(m.Teams) > 0 {
+		desc += "; teams: " + strings.Join(m.Teams, ", ")
 	}
 	if m.Tone != "" && !tones[m.Tone] {
 		desc += " (own tone)"
@@ -383,11 +392,93 @@ func memberList(c *ctx, args []string) (*Result, error) {
 		if len(m.Roles) > 0 {
 			line += " (" + strings.Join(m.Roles, ", ") + ")"
 		}
+		if len(m.Teams) > 0 {
+			line += ", teams: " + strings.Join(m.Teams, ", ")
+		}
 		if c.w.MayRelease(m) {
 			line += ", may release to production"
 		}
 		if id == c.w.Local.Member {
 			line += ", active here"
+		}
+		r.Say("%s", line)
+	}
+	r.Data = list
+	return r, nil
+}
+
+func teamSet(c *ctx, args []string) (*Result, error) {
+	fs := c.flags("team set")
+	id := fs.String("id", "", "")
+	about := fs.String("about", "\x00", "")
+	if err := parse(fs, args); err != nil {
+		return nil, err
+	}
+	team := strings.TrimSpace(*id)
+	if team == "" {
+		return nil, usage("--id is required")
+	}
+	if *about == "\x00" {
+		return nil, usage("--about is required; say what the team owns or works on")
+	}
+	unlock, err := c.w.Lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if c.w.Config.Teams == nil {
+		c.w.Config.Teams = map[string]ws.Team{}
+	}
+	c.w.Config.Teams[team] = ws.Team{About: strings.TrimSpace(*about)}
+	if err := c.w.SaveConfig(); err != nil {
+		return nil, err
+	}
+	r := &Result{Data: map[string]string{"team": team, "about": strings.TrimSpace(*about)}}
+	r.Say("Saved the %s team in workspace.yaml. Teams only help the agent know who works on what; they allow or block nothing.", team)
+	save(c, r, "workspace.yaml", "team: "+team, []string{"workspace.yaml"})
+	return r, nil
+}
+
+// TeamInfo is one team as team list shows it.
+type TeamInfo struct {
+	ID      string   `json:"id"`
+	About   string   `json:"about,omitempty"`
+	Members []string `json:"members"`
+}
+
+func teamList(c *ctx, args []string) (*Result, error) {
+	ms, err := c.w.Members()
+	if err != nil {
+		return nil, err
+	}
+	byTeam := map[string][]string{}
+	for id := range c.w.Config.Teams {
+		byTeam[id] = nil
+	}
+	for _, id := range keys(ms) {
+		for _, t := range ms[id].Teams {
+			byTeam[t] = append(byTeam[t], id)
+		}
+	}
+	r := &Result{}
+	list := []TeamInfo{}
+	if len(byTeam) == 0 {
+		r.Say("No teams yet. Add one with member set --id MEMBER --team TEAM, and describe it with team set.")
+	}
+	for _, t := range keys(byTeam) {
+		info := TeamInfo{ID: t, About: c.w.Config.Teams[t].About, Members: byTeam[t]}
+		if info.Members == nil {
+			info.Members = []string{}
+		}
+		list = append(list, info)
+		line := t
+		if info.About != "" {
+			line += ": " + info.About
+		}
+		if len(info.Members) > 0 {
+			line += " (" + strings.Join(info.Members, ", ") + ")"
+		} else {
+			line += " (no members yet)"
 		}
 		r.Say("%s", line)
 	}
