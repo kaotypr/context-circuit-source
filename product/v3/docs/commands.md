@@ -35,7 +35,7 @@ task archive --task TASK     move a closed task to tasks/_archive/
 task share --task TASK       stop keeping a local task on this machine: commit and share its records
 task new --task MEMBER/SLUG --title TITLE [--builds-on TASK] [--bound-to ENV] [--direct] [--local] create the task folder and its intent skeleton (on the person's yes to writing it up)
 task show --task TASK        the task's intent, questions, plan and stage, with the review offer
-task list [--all] [--archived] your open tasks, newest first, each with its stage and what it waits on
+task list [--all] [--archived] your open tasks, newest first, each with its stage and what it waits on, then the plans you drive in teammates' tasks
 task approve --task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share] | --task TASK --plan PLAN --text WORDS stamp approval of the intent, or of one plan, in the person's words; refused while a question has no answer
 task decide --task TASK --text WORDS [--outside ID --done|--waive] [--env ENV] record a decision, or settle work outside the code
 task plan --task TASK --spec FILE [--remove PLAN ...] save one plan file per repository change, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps
@@ -94,7 +94,7 @@ repo connect --id ID --path PATH [--url URL] --production-branch B [--start B] [
 repo clone --id ID [--path PATH] clone a connected repository on this machine (only when a task needs it)
 repo list                    repositories, their services and this machine's checkouts
 
-status                       your tasks first, then the team's: who, stage, where, what it touches
+status                       your tasks first, then the plans you drive in teammates' tasks, then the team's: who, stage, where, what it touches
 
 template export --path NEW_DIRECTORY write the blank workspace files this CLI holds, for a release
 

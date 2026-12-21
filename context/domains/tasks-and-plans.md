@@ -4,9 +4,10 @@ What a task holds, how its plans are ordered, and how it ends.
 
 ## One folder, one goal
 
-A task is a folder named for its member and a short slug. No number is
-allocated, so two people create tasks offline without meeting, and nothing is
-reserved when one is dropped.
+A task is a folder named for the member who asked for it and a short slug.
+No number is allocated, so two people create tasks offline without meeting,
+and nothing is reserved when one is dropped. The name says who asked, not who
+works on it: other members can drive the task or its plans inside it.
 
 | File | Holds |
 | --- | --- |
@@ -52,7 +53,15 @@ approval.
 A conversation claims the task it works on, so a second one is told rather than
 surprised. The claim is this machine's and expires into an offer to take over.
 Driving is different: it says which member carries a task or a plan, travels
-with the records, and can be handed over.
+with the records, and can be handed over. A member's task list and status show
+the plans and tasks they drive in a teammate's task, named for who asked, so
+nobody has to look through another member's folder to find their part.
+
+When work is split among members:
+
+- parts that make one result stay in one task, with a driver per plan;
+- parts that are separate results become separate tasks, each named for its
+  own driver.
 
 A task can be kept on one machine. Its records are then never committed or
 shared until its member says so, whatever the sharing setting is.
