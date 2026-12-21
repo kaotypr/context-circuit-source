@@ -48,6 +48,11 @@ workspace can require the same for each plan; otherwise the intent's approval
 is enough. A question with neither an answer nor an accepted suggestion refuses
 approval.
 
+Plans always follow an approved intent. An engineer who asks for a detailed
+plan of an outcome they already specified gets a short intent written from
+their own words, approved in one reply, and then plans that stop for review
+before any work starts.
+
 ## Who is working on it
 
 A conversation claims the task it works on, so a second one is told rather than
