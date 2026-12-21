@@ -26,6 +26,10 @@ opened a terminal.
    suggested answer,** so that my confirmation means I looked.
 3. **As a member who may not release, I want to be told who can,** so that a
    closed door comes with a name.
+4. **As a member of one of several teams in a workspace, I want the agent to
+   name whose open task my plan overlaps and which team they are on,** so that
+   I know who to talk to. Teams are context only; they never allow or block
+   anything.
 
 ## [Tasks and their plans](../domains/tasks-and-plans.md)
 

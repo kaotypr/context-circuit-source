@@ -116,6 +116,9 @@ type Member struct {
 	Language string   `yaml:"language,omitempty" json:"language,omitempty"`
 	Tone     string   `yaml:"tone,omitempty" json:"tone,omitempty"`
 	Roles    []string `yaml:"roles,omitempty" json:"roles,omitempty"`
+	// Teams name the teams this member works in, for example payments. They
+	// are context for the agent only and never grant or block anything.
+	Teams []string `yaml:"teams,omitempty" json:"teams,omitempty"`
 	// PlanReview is plan (review plans before execution) or execute (plan
 	// and execute in one go). Empty follows the tone: non-technical means
 	// execute, any other means plan.

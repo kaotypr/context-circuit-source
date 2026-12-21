@@ -141,6 +141,16 @@ When a reply could belong to two tasks, ask which. If `task claim` says the
 task is busy in another conversation, offer: look only, take over (suggested
 after an hour of quiet), or start a new task.
 
+## Teams
+
+A member file may name the teams the member works in (`teams:`), and
+`workspace.yaml` may describe them (`team list`). Teams are context only:
+never a permission, a gate or a reason to refuse. At the start, know the
+active member's teams. When a plan or one of its steps overlaps another
+member's open task, or touches what a team works on, name the person and
+their team ("Budi from payments has an open task here"). When suggesting who
+checks or releases, suggest people from the asker's team first, as a hint.
+
 ## Size
 
 Before executing, state the size in plain words. Suggest plan only, and wait
