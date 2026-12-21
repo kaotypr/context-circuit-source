@@ -53,6 +53,9 @@ type Config struct {
 	CLIRegistry map[string]string `yaml:"cli_registry,omitempty" json:"cli_registry,omitempty"`
 	// ProductionKnowledge request makes the fold arrive as a workspace request.
 	ProductionKnowledge string `yaml:"production_knowledge,omitempty" json:"production_knowledge,omitempty"`
+	// Teams describe the teams members name in their member files. A team
+	// needs no entry here; it is context for the agent and never a gate.
+	Teams map[string]Team `yaml:"teams,omitempty" json:"teams,omitempty"`
 
 	envs []Environment `yaml:"-"`
 }
@@ -103,6 +106,27 @@ type KnowledgeRepository struct {
 	URL           string `yaml:"url,omitempty" json:"url,omitempty"`
 	DefaultBranch string `yaml:"default_branch" json:"default_branch"`
 	Index         string `yaml:"index,omitempty" json:"index,omitempty"`
+}
+
+// Team is one team that works in the workspace.
+type Team struct {
+	// About says what the team owns or works on.
+	About string `yaml:"about,omitempty" json:"about,omitempty"`
+}
+
+// CleanTeams trims team names, drops empty ones and duplicates, keeping order.
+func CleanTeams(in []string) []string {
+	var res []string
+	seen := map[string]bool{}
+	for _, t := range in {
+		t = strings.TrimSpace(t)
+		if t == "" || seen[t] {
+			continue
+		}
+		seen[t] = true
+		res = append(res, t)
+	}
+	return res
 }
 
 // SizeLimit is when plan only is suggested.
