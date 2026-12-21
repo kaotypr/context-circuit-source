@@ -1,7 +1,7 @@
 # Exact source-to-output mapping for the v3 blank workspace. Skills live in
 # .agents/skills/; a pointer to each for the hosts that read only their own
-# folder (.claude/, .cursor/, .gemini/) is generated from the skill's own name
-# and description.
+# folder (.claude/, .cursor/) is generated from the skill's own name and
+# description.
 product/v3/AGENTS.md.in AGENTS.md
 product/v3/CLAUDE.md.in CLAUDE.md
 product/v3/GEMINI.md.in GEMINI.md
@@ -18,7 +18,6 @@ product/launcher/gitattributes .context-circuit/.gitattributes
 product/v3/launcher/install.sh .context-circuit/install.sh
 product/v3/launcher/install.ps1 .context-circuit/install.ps1
 product/v3/host/claude-settings.json .claude/settings.json
-product/v3/host/gemini-settings.json .gemini/settings.json
 product/v3/CLI_VERSION .context-circuit/CLI_VERSION
 product/v3/VERSION .context-circuit/VERSION
 product/v3/skills/cc-ask/SKILL.md .agents/skills/cc-ask/SKILL.md

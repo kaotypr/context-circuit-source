@@ -308,11 +308,6 @@ func planUpgrade(c *ctx, files map[string][]byte) (*upgradePlan, error) {
 	} else if !sameJSON(cur, merged) {
 		put(".claude/settings.json", merged)
 	}
-	// Gemini CLI's settings are the workspace's once written; only a workspace
-	// without them gets the template's.
-	if read(".gemini/settings.json") == nil {
-		put(".gemini/settings.json", files[".gemini/settings.json"])
-	}
 	if cur := read(".tembiter/config.json"); cur != nil {
 		out, _, err := setTembiterVersion(cur, "v"+strings.TrimSpace(string(files[".context-circuit/VERSION"])))
 		if err != nil {

@@ -16,7 +16,7 @@ all of it.
 | `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ (material for this task only; archived with it); `<member>` is who asked, not who works on it |
 | `sources/` | material for the whole workspace, `system-design/` among it; read only when named, hidden from search, files over 10 MB linked |
 | `.context-circuit/` | shipped by the template: docs, launcher, installers, CLI_VERSION, MANIFEST |
-| `.agents/skills/` | the skills; `.claude/`, `.cursor/` and `.gemini/` hold pointers to them |
+| `.agents/skills/` | the skills, read there by Codex, Antigravity and Muse Code; `.claude/` and `.cursor/` hold pointers to them |
 | `extensions.yaml`, `roles.yaml` | optional: extra work around a stage, and the model each agent role uses |
 | `.local/` | this machine only: active member, checkouts, claims, forge cache |
 

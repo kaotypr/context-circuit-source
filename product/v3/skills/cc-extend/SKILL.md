@@ -68,7 +68,7 @@ How:
    - Codex: dispatch and spawn in one exec cell, so the brief is not retyped:
      `spawn_agent({agent_type: spec.agent_type, message: spec.prompt})`, then
      wait on it with a timeout of minutes, and close it when its result is in.
-   - Gemini: no definitions; `--host gemini` returns the brief for a plain
+   - Antigravity: no definitions; `--host gemini` returns the brief for a plain
      subagent.
    If `definition_installed` is false, run `setup_required`; when this
    session cannot load a new definition, start a plain subagent with the

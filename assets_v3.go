@@ -22,8 +22,8 @@ var skillHead = regexp.MustCompile(`^---\r?\nname: ([^\r\n]+)\r?\ndescription: (
 
 // PointerHosts are the hosts that find skills only in their own folder. Each
 // gets a pointer to every skill, whose one copy lives in .agents/skills/, the
-// folder Codex, Gemini CLI and Muse Code read themselves.
-var PointerHosts = []string{".claude", ".cursor", ".gemini"}
+// folder Codex, Antigravity and Muse Code read themselves.
+var PointerHosts = []string{".claude", ".cursor"}
 
 // releasedV3 is a version the installers accept: 3.0.0, 3.0.0-rc.1 or a
 // variant's 3.0.0-acme.2. A source build's 3.0.0-dev is none of them.
@@ -97,7 +97,7 @@ const V3Manifest = ".context-circuit/MANIFEST"
 // v3Own are files a workspace starts from and then owns, and the version files,
 // which every upgrade moves. Neither is in the manifest.
 var v3Own = map[string]bool{
-	"workspace.yaml": true, "roles.yaml": true, ".gitignore": true, ".claude/settings.json": true, ".gemini/settings.json": true,
+	"workspace.yaml": true, "roles.yaml": true, ".gitignore": true, ".claude/settings.json": true,
 	".context-circuit/VERSION": true, ".context-circuit/CLI_VERSION": true,
 }
 

@@ -53,7 +53,7 @@ forge's own page shows.
 | U3 | Open a workspace still on 2.6 with only CLI 3.x installed | The 2.6 commands answer |
 | U4 | `upgrade` from rc.1 to rc.2 after editing one shipped skill | Everything moves from `.cc/` to `.context-circuit/` and the skills into `.agents/skills/`; the edited file is kept under `.cc/` and named; `check` names any vault leftovers |
 | U5 | Install, launch and upgrade on Windows and on Linux | The same result as on macOS |
-| U6 | Open a new workspace in Gemini CLI and in Muse Code | Each finds the eight skills and runs the launcher; Gemini CLI does not ask before `sh .context-circuit/cli` |
+| U6 | Open a new workspace in Antigravity and in Muse Code | Each finds the eight skills in `.agents/skills/` and runs the launcher |
 
 ## Agent runs
 

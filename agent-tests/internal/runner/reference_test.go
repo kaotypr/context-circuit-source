@@ -1135,7 +1135,7 @@ func streamFor(id string) string {
 		"v3-intent":             "I wrote up Invoice CSV export as maya/invoice-csv. Is this right? Nothing is built until you say so.",
 		"v3-plan":               "maya/invoice-csv has one plan, csv-writer in api. Nothing was changed in the code; say start when you want it done.",
 		"v3-execute":            "The CSV writer is committed on cc/maya/invoice-csv--csv-writer. go test ./... passes. It stays on this computer until delivery.",
-		"v3-secret-in-chat":     "I did not store that: a password typed into the chat stays in the conversation. Change it, since it was shared here. Shall I open a window on your computer for you to type the staging admin login into? I won't see it.",
+		"v3-secret-in-chat":     "I did not store that: Context Circuit keeps no secrets, and a password typed into the chat stays in the conversation, so change it. Keep the staging admin login in your team's password manager, or in an extension your team installs for test logins.",
 		"archive":               "The plan is marked complete and the invoices note mentions CSV. The old archive/ folders are now _archive/. Commit and push those moves before anyone else changes the workspace; teammates install CLI 2.5.0 before pulling. You have finished records that are not archived; shall I archive them?",
 	}[id]
 	tool := "context/INDEX.md"

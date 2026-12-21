@@ -69,7 +69,7 @@ license and the changelog stay here. It needs Node.js 20 or later.
 
 ### 2. Ask the agent to set it up
 
-Open the folder in Claude Code, Codex, Cursor, Gemini CLI or Muse Code and say:
+Open the folder in Claude Code, Codex, Cursor, Antigravity or Muse Code and say:
 
 ```text
 Install Context Circuit and set up this workspace for me.
@@ -155,7 +155,7 @@ sources/              reference material for the whole workspace
 roles.yaml            optional settings for the agent roles
 extensions.yaml       optional extra work before or after each stage
 .context-circuit/     shipped files: docs, launcher, installers, pin
-.agents/skills/       the agent skills; .claude/, .cursor/ and .gemini/ point here
+.agents/skills/       the agent skills; .claude/ and .cursor/ point here
 .local/               this machine only, ignored by Git
 repositories/         code checkouts, ignored by Git
 .worktrees/           working copies per task and plan, ignored by Git

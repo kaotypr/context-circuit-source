@@ -205,8 +205,8 @@ whole workspace into the root `sources/`.
 
 ## Hosts
 
-Claude Code reads CLAUDE.md, Gemini CLI reads GEMINI.md, and both import this
-file. Codex, Cursor and Muse Code read this file. Skills live in
-`.agents/skills/`, which Codex, Gemini CLI and Muse Code read themselves;
-`.claude/skills/`, `.cursor/skills/` and `.gemini/skills/` only point there.
+Claude Code reads CLAUDE.md, which imports this file. Codex, Cursor,
+Antigravity and Muse Code read this file (Antigravity reads GEMINI.md too).
+Skills live in `.agents/skills/`, which Codex, Antigravity and Muse Code read
+themselves; `.claude/skills/` and `.cursor/skills/` only point there.
 Docs: `.context-circuit/docs/`.

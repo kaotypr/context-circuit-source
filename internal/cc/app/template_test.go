@@ -51,7 +51,7 @@ func TestV3Template(t *testing.T) {
 			t.Errorf("%s: the template keeps its files under .context-circuit/, not .cc/", p)
 		}
 	}
-	for _, host := range []string{".claude", ".cursor", ".gemini"} {
+	for _, host := range []string{".claude", ".cursor"} {
 		if !slices.Contains(assets.PointerHosts, host) {
 			t.Errorf("%s gets no skill pointers", host)
 		}

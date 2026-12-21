@@ -86,7 +86,7 @@ func TestTemplateExport(t *testing.T) {
 	if _, errs, code := w.runAs("3.0.0-rc.1", "template", "export", "--path", dir); code != 0 {
 		t.Fatal(errs)
 	}
-	for p, want := range map[string]string{".context-circuit/CLI_VERSION": "3.0.0-rc.1", ".gemini/skills/cc-task/SKILL.md": ".agents/skills/cc-task", "workspace.yaml": "version: 4", ".claude/skills/cc-task/SKILL.md": ".agents/skills/cc-task"} {
+	for p, want := range map[string]string{".context-circuit/CLI_VERSION": "3.0.0-rc.1", ".cursor/skills/cc-task/SKILL.md": ".agents/skills/cc-task", "workspace.yaml": "version: 4", ".claude/skills/cc-task/SKILL.md": ".agents/skills/cc-task"} {
 		if b, err := os.ReadFile(filepath.Join(dir, p)); err != nil || !strings.Contains(string(b), want) {
 			t.Errorf("%s: %v %q", p, err, b)
 		}

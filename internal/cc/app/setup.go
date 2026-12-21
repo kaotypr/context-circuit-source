@@ -208,7 +208,7 @@ moves from a request to running in production. The code lives in its own
 repositories; this one holds the knowledge and the records, as Markdown and
 YAML in Git.
 
-Open this folder in your coding agent (Claude Code, Codex, Cursor, Gemini CLI
+Open this folder in your coding agent (Claude Code, Codex, Cursor, Antigravity
 or Muse Code) and ask in plain words:
 
 `+"```"+`text

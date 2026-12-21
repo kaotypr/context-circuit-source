@@ -14,7 +14,7 @@ the files is whether they travel with the project or belong to one machine.
 | Workspace sources | Passive material for the whole workspace, system designs among it |
 | Extensions list and role settings | Present when used |
 | The shipped folder | Docs, launcher, installers, the pinned version and the manifest of shipped files |
-| The shared skills folder | The shipped skills; Claude Code, Cursor and Gemini CLI get pointers to them in their own folders |
+| The shared skills folder | The shipped skills; Claude Code and Cursor get pointers to them in their own folders |
 | Front page | Written once by init: the workspace's name, purpose, versions and license |
 
 | Local, ignored | Holds |

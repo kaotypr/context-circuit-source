@@ -265,10 +265,6 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 		if p == "workspace.yaml" || p == ".gitignore" {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(root, p)); err == nil && p == ".gemini/settings.json" {
-			// The team's own Gemini CLI settings stay theirs.
-			continue
-		}
 		m.writes[p] = b
 	}
 	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .context-circuit/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")

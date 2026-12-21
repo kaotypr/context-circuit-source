@@ -67,7 +67,6 @@ awk -v major="$major" 'NF && $1 !~ /^#/ {
     split($2, part, "/")
     print ".claude/skills/" part[3] "/SKILL.md"
     print ".cursor/skills/" part[3] "/SKILL.md"
-    print ".gemini/skills/" part[3] "/SKILL.md"
   }
 }
 END { if (major == 3) print ".context-circuit/MANIFEST" }' "$manifest" | LC_ALL=C sort > "$staging_dir/expected"

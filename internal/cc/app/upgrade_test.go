@@ -202,8 +202,6 @@ func TestUpgradeFromRC1(t *testing.T) {
 			if strings.Count(p, "/") == 3 && strings.HasSuffix(p, "/SKILL.md") {
 				record(p, "pointer to .cc/skills\n")
 			}
-		case strings.HasPrefix(p, ".gemini/"):
-			os.Remove(filepath.Join(w.ws, p))
 		}
 	}
 	record(".cc/docs/rc1-only.md", "dropped since\n")
@@ -222,7 +220,7 @@ func TestUpgradeFromRC1(t *testing.T) {
 		t.Fatal(out)
 	}
 	has(t, out, "remove .cc/cli", "remove .cc/docs/rc1-only.md", "remove .cc/MANIFEST", "write .context-circuit/cli", "Kept as they are", "  .cc/docs/flow.md")
-	for _, p := range []string{".context-circuit/cli", ".context-circuit/MANIFEST", ".context-circuit/docs/flow.md", ".gemini/skills/cc-task/SKILL.md"} {
+	for _, p := range []string{".context-circuit/cli", ".context-circuit/MANIFEST", ".context-circuit/docs/flow.md", ".claude/skills/cc-task/SKILL.md"} {
 		if read(p) == "" {
 			t.Errorf("%s was not written", p)
 		}
