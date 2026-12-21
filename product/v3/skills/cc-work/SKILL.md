@@ -18,7 +18,10 @@ description: Plan a task from real code (each plan covers one repository, lists 
    one gets a second plan (add a field, use it elsewhere, remove the old one).
    Name each plan for what it does, in two to four words
    (`remove-old-field`), never for its repository.
-3. Save them with `task plan --task T --spec FILE`, a YAML file:
+3. Save them with `task plan --task T --spec FILE`. Write FILE as
+   `.local/plan-spec.yaml` in the workspace root, which Git ignores, never
+   outside the workspace; it is a working file, and the plans the CLI writes
+   are the record. A YAML file:
 
    ```yaml
    plans:

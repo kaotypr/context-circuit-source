@@ -122,6 +122,11 @@ repositories, declare environments, borrow knowledge and move to a newer
 version with `cc-setup`. Extensions and roles: `cc-extend`. When a command
 prints an `extension hooks` line, run it at the point it names.
 
+A question about how something works, or what is true, is the Ask moment
+even when no task is open: answer it with `cc-ask`, from the notes under
+`knowledge/production/` that match its words, and say what they record before
+anything general. An empty `task list` says nothing about the project.
+
 ## One conversation, one task
 
 At the start, show the member's open tasks (`task list`) and ask: continue
