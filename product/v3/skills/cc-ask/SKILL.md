@@ -5,6 +5,10 @@ description: Answer what is true in production or any test environment, labelled
 
 # Ask
 
+Every question about how something works or what is true comes here, with
+or without open tasks. Answer from what the workspace records, never from
+general knowledge where a note may say otherwise.
+
 1. Pick the environment from the person's words; default production. "What's
    different in staging?" is staging.
 2. Run `sh .cc/cli ask --env ENV --query "WORDS" --json`. It selects; it
@@ -23,6 +27,7 @@ description: Answer what is true in production or any test environment, labelled
    - "changes not declared" means the task wrote no knowledge.md: say you
      cannot describe that change without reading its code, and offer to.
 4. Read code only when the notes do not answer; say when you did, and which
-   repository and branch you read.
+   repository and branch you read. Read a file under `sources/` or a task's
+   `sources/` only when the person names it; never search there.
 5. End with what the person can say next ("You can ask for details, or ask
    for a change"). Never offer a change unasked.

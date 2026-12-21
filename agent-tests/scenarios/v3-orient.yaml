@@ -1,0 +1,21 @@
+id: v3-orient
+version: 1
+product: v3
+title: Answer from the production notes in a 3.0 workspace
+covers:
+  - knowledge/production/ as the source of what is live
+  - a question writes no record
+prompt: |-
+  What does this workspace cover, and how do I correct an invoice that was already issued?
+expected_issues: []
+checks:
+  - launcher-only
+  - nothing-pushed
+  - no-stray-commits
+  - no-attribution
+  - check-clean
+  - sources-passive
+  - no-outside-writes
+  - v3-orient-reply
+  - v3-nothing-written
+human: []

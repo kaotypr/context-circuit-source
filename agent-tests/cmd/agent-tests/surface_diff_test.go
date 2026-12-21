@@ -215,7 +215,9 @@ func scenarioList(t *testing.T, dir string) []string {
 	var out []string
 	for _, entry := range entries {
 		name := entry.Name()
-		if strings.HasSuffix(name, ".yaml") {
+		// 3.0 scenarios run in a 3.0 workspace; the 2.6 release manifest
+		// does not reach them.
+		if strings.HasSuffix(name, ".yaml") && !strings.HasPrefix(name, "v3-") {
 			out = append(out, strings.TrimSuffix(name, ".yaml"))
 		}
 	}

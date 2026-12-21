@@ -46,7 +46,7 @@ type PlanApproval struct {
 	Hash string `yaml:"hash" json:"hash"`
 }
 
-// Outside is a step outside the code.
+// Outside is work outside the code.
 type Outside struct {
 	ID    string   `yaml:"id" json:"id"`
 	What  string   `yaml:"what" json:"what"`
@@ -518,14 +518,44 @@ func legacySections(body string, ids map[string]bool) (map[string]string, string
 	return res, rest.String()
 }
 
+// StepsHeadings name the section of a plan that lists its steps. Plans are
+// written with the first; files from before it keep theirs and still load.
+var StepsHeadings = []string{"Steps", "Changes", "Tasks and order"}
+
+// oldSteps is the heading a 2.6 plan listed its work under.
+var oldSteps = regexp.MustCompile(`^## Tasks and order[ \t\r]*$`)
+
+// RenameSteps gives a 2.6 plan's body the Steps heading. Code blocks are left
+// as they are.
+func RenameSteps(body string) string {
+	lines := strings.Split(body, "\n")
+	fence := ""
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		switch {
+		case fence != "":
+			if strings.HasPrefix(t, fence) && strings.Trim(t, fence[:1]) == "" {
+				fence = ""
+			}
+		case strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~"):
+			fence = t[:len(t)-len(strings.TrimLeft(t, t[:1]))]
+		case oldSteps.MatchString(l):
+			lines[i] = "## " + StepsHeadings[0]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// IsSkeleton reports whether nobody has written the plan's body yet.
+func (p *Plan) IsSkeleton() bool {
+	return p.Body == PlanSkeleton(p.Slug) || p.Body == strings.Replace(PlanSkeleton(p.Slug), skeletonSteps, "## Changes\n\n<!-- What changes in this repository, file by file where it helps. -->\n", 1)
+}
+
+const skeletonSteps = "## Steps\n\n<!-- What to do in this repository, in order, file by file where it helps. -->\n"
+
 // PlanSkeleton is the body task plan writes for a new plan.
 func PlanSkeleton(slug string) string {
-	return "# " + slugTitle(slug) + `
-
-## Changes
-
-<!-- What changes in this repository, file by file where it helps. -->
-
+	return "# " + slugTitle(slug) + "\n\n" + skeletonSteps + `
 ## Why
 
 <!-- The technical choices, for the engineer who reviews this plan. -->

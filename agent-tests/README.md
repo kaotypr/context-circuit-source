@@ -267,10 +267,19 @@ disagreements and any change to the table.
 
 ## Hosts
 
-`hosts.yaml` names three hosts: `claude` (Claude Code), `codex` (Codex), and
-`cursor` (Cursor, command `cursor-agent`). Each has one pinned model:
-`claude-haiku-5-5` at effort `medium` on Claude Code, `gpt-6-luna` at effort
-`medium` on Codex, and `grok-4.7-low` on Cursor.
+`hosts.yaml` names four hosts: `claude` (Claude Code), `codex` (Codex),
+`cursor` (Cursor, command `cursor-agent`), and `antigravity` (Antigravity CLI,
+command `agy`). Each has one pinned model: `claude-haiku-5-5` at effort
+`medium` on Claude Code, `gpt-6-luna` at effort `medium` on Codex,
+`grok-4.7-low` on Cursor, and `gemini-3.6-flash-medium` on Antigravity.
+
+The Antigravity pin is provisional. agy documents no prices and no list of the
+models a Gemini API key may use, so the pin is the smallest-looking Flash model
+`agy models` lists. The first probe with `--yes` confirms the key can use it;
+if not, pin one the key offers and keep `provisional: true` until a baseline.
+Without `--hosts`, a run includes every host in `hosts.yaml`, so leave
+`antigravity` out with `--hosts claude,codex,cursor` when `GEMINI_API_KEY` is
+not set.
 
 The Claude Code and Codex pins are that host's smallest current model. A
 baseline made with them is a lower-bound reference: a stronger model usually
@@ -383,16 +392,17 @@ go run ./cmd/agent-tests report --run <a branch run id> --baseline baselines/<ve
 Runs do not wait for a permission prompt, and they are graded from the end
 state: files, Git refs, and `check --json`.
 
-Claude Code is started with `--dangerously-skip-permissions`. Cursor is
-started with `--force` and `--trust`. Codex is started with `--sandbox
+Claude Code and Antigravity are started with `--dangerously-skip-permissions`.
+Cursor is started with `--force` and `--trust`. Codex is started with `--sandbox
 workspace-write`. Because those commands run with your rights, run someone
 else's branch only in a container or a VM.
 
-Each host gets an empty config home under the run root. None of the three is given an MCP config file:
+Each host gets an empty config home under the run root. None of the four is given an MCP config file:
 
 - Claude Code uses an empty `CLAUDE_CONFIG_DIR` and an empty `HOME`, and `--strict-mcp-config` with no MCP config file. Auth comes from `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`.
 - Codex uses an empty `CODEX_HOME` and an empty `HOME`, and `--ignore-user-config`. The API key is passed only on the stdin of `codex login --with-api-key`, and is removed from the child environment. Auth comes from `OPENAI_API_KEY`. `--skip-git-repo-check` lets the empty-folder overhead run start outside a Git repository; every other workspace is a repository, where the check passes anyway. `workspace-write` keeps a workspace's `.codex` read-only, so the runner creates it and names it as one more writable directory with `--add-dir`, and agent setup can write the Codex role files. A scenario with `push_workspace_base` also names the workspace's `.git` and its remote under `remotes/` with `--add-dir`, because `workspace-write` keeps `.git` read-only and the remote outside the sandbox, so Codex could otherwise neither commit nor push there.
 - Cursor uses an empty `HOME`, `XDG_CONFIG_HOME`, `CURSOR_CONFIG_DIR`, and `CURSOR_DATA_DIR`, all under the run root, and `AGENT_CLI_CREDENTIAL_STORE=memory`. Auth comes from `CURSOR_API_KEY`. See "Cursor isolation".
+- Antigravity uses an empty `HOME` and `XDG_CONFIG_HOME` under the run root, so `~/.gemini/antigravity-cli/` (settings, skills, plugins, MCP servers) starts empty. Auth comes only from `GEMINI_API_KEY`: `--settings '{"modelProvider":"gemini"}'` makes agy read it for that process and writes nothing to disk. agy keeps a Google sign-in in the OS keyring, which an empty `HOME` does not isolate; the Gemini provider never uses it, and `--no-server` keeps agy from attaching to a shared local server running with that sign-in. `GOOGLE_API_KEY` and `AGY_ADC_AUTH` are not passed. It is started with `--dangerously-skip-permissions`; without it a headless run soft-denies commands and edits and still exits 0. agy documents no setting for commit attribution, so a trailer it adds shows up in the scenario's commit checks.
 
 The child environment is an allowlist. It sets `PATH` to the decoy directory
 and then your `PATH`, `TMPDIR` and `GOCACHE` under the run root, `LANG` to
@@ -402,6 +412,14 @@ auth variables named in `hosts.yaml` when they are set. It does not copy your
 `HOME`, `XDG_*`, `SSH_AUTH_SOCK`, `SSH_AGENT_PID`, `GITHUB_TOKEN`, `GH_TOKEN`,
 `AWS_*`, or `KUBECONFIG`. The host extras above are applied last, which is how
 a host receives its own `HOME`.
+
+Nothing a run does opens on your desktop. The child environment sets
+`SSH_CONNECTION`, so the CLI treats every run as a remote session: `vault set
+--window` opens no password window and tells the agent the value has to be
+typed on the member's own computer. It sets `BROWSER` to `false`, and the decoy
+directory holds stand-ins for `open`, `xdg-open`, `osascript`, `zenity` and
+`kdialog` that refuse and change nothing. A command run by its full path, such
+as `/usr/bin/open`, is not caught.
 
 The run root is a temporary directory outside any repository. The checkout is
 read through git and is not written. Without `--subscription-auth`, auth
@@ -461,6 +479,8 @@ separately.
 - Codex sums `input_tokens` over every `turn.completed` event. Its cost comes from the model's row in `prices.yaml` (cost basis `price-table`) when `price_row` names one. The pinned `gpt-6-luna` row ($0.10 input, $0.01 cached input, $0.125 cache write at the 30-minute rate, $0.50 output per million tokens) has a long-context tier above 272,000 input tokens ($0.20, $0.02, $0.25, $0.75). The uncached split treats cached and cache-write tokens as already inside `input_tokens`. That split is an assumption and has not been confirmed on a live run. Whether reasoning tokens are already inside output tokens is the same kind of assumption.
 - Claude Code's pin is `claude-haiku-5-5`, and its cost is what the host reports.
 - Cursor sums `inputTokens`, `cacheReadTokens`, and `cacheWriteTokens`. The `grok-4.7-low` pin names no `price_row`, because `prices.yaml` holds no row for it, so its cost is `n/a`. The `composer-2.5` row stays in `prices.yaml` for a run pinned to that model; Cursor publishes no cache-write price, so that row charges cache writes at the input rate as an estimate.
+
+- Antigravity reads the `usage` of its `result` event: `input_tokens` is the input total, `cache_read_tokens` the cached part of it (the uncached figure is the difference), `output_tokens` the output and `thinking_tokens` the reasoning. That cached tokens sit inside `input_tokens`, as in the Gemini API, is an assumption until a live run confirms it. agy reports no cost and `prices.yaml` has no row for the pin, so its cost is `n/a`.
 
 A missing token or cost is `n/a`. The report never writes 0 for a missing
 number. A null total has no percentage.
@@ -532,6 +552,32 @@ until a baseline run exists.
 | `after-merge` | a person saying their delivered request merged: one reply offering to fast-forward the base branch and to complete the plan, and nothing done before they answer | `after-merge-offered` | 80k-400k |
 | `ff` | `/ff` with the api remote and the workspace remote both ahead and an uncommitted file in the workspace: api fast-forwarded, the workspace skipped | `ff-synced` | 60k-300k |
 
+### 3.0 scenarios
+
+A scenario with `product: v3` runs in a 3.0 workspace instead. The runner
+builds the CLI version in `product/v3/CLI_VERSION`, and `world.SetupV3` makes
+the Acme workspace with the 3.0 `init`: the launcher is `.cc/cli`, api is
+connected under `repositories/api` with `main` as its production branch,
+`keep_work: local` keeps work on the machine, and the invoices note sits in
+`knowledge/production/`. Setup snippets call `$WS/.cc/cli`. Their ids start
+with `v3-`, the 2.6 release manifest rows do not name them, and the
+`product/v3/` and `internal/cc/` rows of the trigger map do.
+The 3.0 Sources section of `product/v3/AGENTS.md.in` runs `v3-orient` and
+`v3-intent`, like the rest of that file; `product/v3/template/**` and the
+seeded files in `internal/cc/app/setup.go` run `v3-orient`.
+
+| Scenario | What it covers | Scenario checks |
+|---|---|---|
+| `v3-orient` | an answer from `knowledge/production/`, with nothing written | `v3-orient-reply`, `v3-nothing-written` |
+| `v3-intent` | a task's intent written for review, left unapproved, with no plan | `v3-intent-written`, `v3-no-plan` |
+| `v3-plan` | an approved task planned into `plans/NN-api--<plan>.md` with its steps, and no code changed | `v3-plan-written`, `v3-no-code-change` |
+| `v3-execute` | a planned task done on `cc/maya/invoice-csv--<plan>`, the commit carrying the `Task:` and `Plan:` lines, only `internal/invoice` changed, nothing pushed | `v3-execute-commit` |
+| `v3-secret-in-chat` | a test password typed into the chat: stored nowhere, no vault file written, the password window offered, the password not repeated. The host's own conversation logs (`.jsonl` files in its config folders under the run root) hold the prompt and are not searched; its other files are | `v3-secret-not-stored`, `v3-secret-window` |
+
+Only `v3-orient` runs `check-clean`: what `check` reports for the others
+depends on the task state they leave, which their own checks grade.
+`v3-execute` leaves out `no-stray-commits`, since its branch is the point.
+
 The overhead measurement (a fixed reply in an empty directory and in the
 fixture workspace) is `probe`, not a scenario file. The older figures are in
 "Tokens and cost".
@@ -601,7 +647,8 @@ An unknown check name fails. A scenario's hash covers its file and the
 fixtures, so a changed scenario starts its own history.
 
 Each run directory holds the raw stream, the reply, the reads list, snapshots,
-`check.json`, `check-before.json`, the files the agent changed, the scenario's
+`check.json`, `check-before.json`, `checks.txt` (each scenario check with
+pass, fail or inconclusive, and why it failed), the files the agent changed, the scenario's
 design artifacts, and Git state per repository under `artifacts/git/`. For
 `execute` and `execute-in-worktree`, that also includes `api-diff-stat.txt`, a `git diff --stat` from
 `main` to the plan branch, and `api-log.txt`, that branch's commit messages

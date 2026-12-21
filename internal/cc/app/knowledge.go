@@ -236,13 +236,7 @@ func borrowedMatches(c *ctx, terms []string) []string {
 		return nil
 	}
 	for _, id := range keys(c.w.Config.Knowledge) {
-		dir := c.w.Path("repositories", id)
-		if lr, ok := c.w.Local.Knowledge[id]; ok && lr.Path != "" {
-			dir = lr.Path
-			if !filepath.IsAbs(dir) {
-				dir = c.w.Path(dir)
-			}
-		}
+		dir := c.borrowedPath(id)
 		_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || len(res) > 20 {
 				return filepath.SkipDir
@@ -250,7 +244,8 @@ func borrowedMatches(c *ctx, terms []string) []string {
 			if d.IsDir() && d.Name() == ".git" {
 				return filepath.SkipDir
 			}
-			if d.IsDir() || !strings.HasSuffix(p, ".md") {
+			// A link could name a file outside the borrowed checkout.
+			if !d.Type().IsRegular() || !strings.HasSuffix(p, ".md") {
 				return nil
 			}
 			data, _ := os.ReadFile(p)
@@ -366,7 +361,9 @@ func check(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	findings = append(findings, productionNoteFindings(c)...)
+	findings = append(findings, sourceNameFindings(c)...)
 	findings = append(findings, vaultFindings(c)...)
+	findings = append(findings, extensionFindings(c)...)
 	if c.w.Local.Member == "" {
 		findings = append([]Finding{{Kind: "warn", Subject: "this machine", Text: noMemberLine}}, findings...)
 	}
@@ -405,6 +402,33 @@ func productionNoteFindings(c *ctx) []Finding {
 		}
 		res = append(res, Finding{Kind: "warn", Subject: "knowledge/production", Text: fmt.Sprintf("commit %s changed production notes outside a fold (%s)", short(sha), subj), Settle: "re-confirm those notes against the production branch"})
 	}
+	return res
+}
+
+// sourcePath finds a path into the workspace's sources/ or a task's
+// sources/ folder, as a note would write it.
+var sourcePath = regexp.MustCompile(`(^|[^A-Za-z0-9@._/-])((tasks/[^/\s]+/[^/\s]+/)?sources/)`)
+
+// sourceNameFindings reports knowledge notes that name a file under sources/
+// or a task's sources/. Sources are passive and may be archived or moved, while
+// a note outlives them, so a note states the fact instead of pointing there.
+func sourceNameFindings(c *ctx) []Finding {
+	var res []Finding
+	dir := c.w.Path("knowledge")
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".md") {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil
+		}
+		if m := sourcePath.FindSubmatch(b); m != nil {
+			r, _ := filepath.Rel(c.w.Root, p)
+			res = append(res, Finding{Kind: "warn", Subject: filepath.ToSlash(r), Text: "the note names " + string(m[2]) + "; sources are passive and may move or be archived", Settle: "state the fact in the note instead of pointing at the source"})
+		}
+		return nil
+	})
 	return res
 }
 
@@ -466,10 +490,11 @@ func syncCmd(c *ctx, args []string) (*Result, error) {
 		r.Say("%s: fetched; base branches fast-forwarded where they could be.", id)
 	}
 	for _, id := range keys(c.w.Config.Knowledge) {
-		dir := c.w.Path("repositories", id)
+		dir := c.borrowedPath(id)
 		if !gitx.IsRepo(dir) {
 			continue
 		}
+		_ = readOnly(dir)
 		if err := ffBranch(dir, c.w.Config.Knowledge[id].DefaultBranch, true); err != nil {
 			r.Say("Borrowed %s: %v", id, err)
 		}
@@ -499,7 +524,7 @@ func ffBranch(dir, branch string, fetch bool) error {
 		return fmt.Errorf("%s has local commits the shared branch lacks; left as it is", branch)
 	}
 	if gitx.CurrentBranch(dir) == branch {
-		if !gitx.Clean(dir) {
+		if !gitx.CleanTracked(dir) {
 			return fmt.Errorf("%s is checked out with uncommitted changes; left as it is", branch)
 		}
 		_, err := gitx.Run(dir, "merge", "--quiet", "--ff-only", remote)

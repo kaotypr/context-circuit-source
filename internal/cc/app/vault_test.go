@@ -110,7 +110,15 @@ func TestVaultSharesTestSecretsWithoutShowingThem(t *testing.T) {
 		t.Fatal("lee read it before the rekey")
 	}
 	w.write("members/lee.yaml", "name: Lee\nvault_key: "+lee.Recipient().String()+"\n")
+	// Whoever can open the secrets is told, without anyone asking, that Lee
+	// waits, and the public record says so to everyone else.
+	has(t, w.ok("check"), "lee cannot open the test secrets yet", "vault rekey")
+	has(t, w.ok("status"), "Waiting for the test secrets: lee in staging", "vault rekey")
 	w.ok("vault", "rekey")
+	keys, _ := os.ReadFile(filepath.Join(w.ws, "vault", "staging.keys"))
+	has(t, string(keys), lee.Recipient().String())
+	hasNot(t, w.ok("check"), "cannot open the test secrets yet")
+	hasNot(t, w.ok("status"), "Waiting for the test secrets")
 	s, err := vault.Open(filepath.Join(w.ws, "vault", "staging.age"), lee)
 	if err != nil || s["courier-admin"]["password"] != password {
 		t.Fatalf("lee after rekey: %v %v", s, err)

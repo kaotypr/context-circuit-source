@@ -8,22 +8,17 @@ generated workspaces, not this one.
 
 | Component | Owns |
 | --- | --- |
-| `context-circuit-source@product/AGENTS.md.in` | The always-loaded gates and prohibitions, and the pointer to each stage's skill |
-| `context-circuit-source@product/docs/` | Workspace files, agent-facing commands, subagents, working records, worktrees |
-| `context-circuit-source@product/skills/` | One skill per lifecycle stage, plus CLI installation and subagent dispatch |
-| `context-circuit-source@product/README.md`, `product/assets/readme/` | The published template repository's guide and the artwork it renders; restored at publication, shipped to no workspace |
-| `context-circuit-source@product/workspace-README.md` | The front page initialization writes into a new workspace |
-| `context-circuit-source@product/launcher/` | The workspace launcher, which runs exactly the CLI version the workspace pins |
-| `context-circuit-source@product/host/` | Host settings the template ships into a new workspace |
-| `context-circuit-source@internal/workspace/` | Bookkeeping, structured edits, Git and worktree operations |
-| `context-circuit-source@internal/cli/` | The command surface and human or structured output |
+| `context-circuit-source@product/v3/` | Everything a 3.x workspace receives: entry instruction, docs, skills, launcher, installers, blank files; its README is the published guide |
+| `context-circuit-source@internal/cc/` | The 3.x CLI: commands, files, Git, forge, environment state, vault |
+| `context-circuit-source@internal/workspace/` | Extensions, roles, dispatch, locking and runtime reuse for both lines, and the 2.6 records |
+| `context-circuit-source@internal/cli/` | The 2.6 command surface, and the pin hand-off both lines use |
+| `context-circuit-source@product/`, `template/` outside `v3` | The 2.6 template, kept for its patches and for tests that build a 2.6 workspace |
 | `context-circuit-source@agent-tests/` | The contributor tool that runs coding hosts against a fixture workspace and grades the result: a separate Go module, run by contributors outside CI, shipped nowhere |
 | `context-circuit-source@internal/cow/` | Native filesystem cloning with independent-copy fallback |
 | `context-circuit-source@internal/installer/` | Acceptance tests for the shipped install scripts; it carries no non-test source |
 | `context-circuit-source@cmd/context-circuit/` | CLI entry point |
-| `context-circuit-source@template/` | Blank workspace files embedded with the product instruction |
-| `context-circuit-source@scripts/release-manifest.txt` | The exact source-to-output file mapping |
-| `context-circuit-source@assets.go` | Embeds only product assets and materializes the manifest |
+| `context-circuit-source@scripts/release-manifest-v3.txt`, `release-manifest.txt` | The exact source-to-output file mapping, for 3.x and for 2.6 |
+| `context-circuit-source@assets_v3.go`, `assets.go` | Embed only product assets and materialize each manifest |
 | `context-circuit-source@VERSION`, `CLI_VERSION` | The two independent version lines |
 | `context-circuit-source@scripts/` | Build, checks, and explicitly invoked publication |
 | `context-circuit-source@release/` | The release document (`release/README.md`), the page each CLI archive ships as its README (`release/cli/README.md`), the published destination identity, one release request per version, and the landing-page files and export rules that repository owns |
@@ -34,8 +29,8 @@ generated workspaces, not this one.
 
 | Class | What it holds |
 | --- | --- |
-| Shipped instruction | The product's behavior: `context-circuit-source@product/` |
-| Mutable seed | Files copied into a new workspace: `context-circuit-source@template/` |
+| Shipped instruction | The product's behavior: `context-circuit-source@product/v3/` |
+| Mutable seed | Files a new workspace starts with and then owns: `context-circuit-source@product/v3/template/` |
 | Destination-owned | The published repository's own landing page: `context-circuit-source@release/template-repo/` plus the guide and license restored from `product/`, marked `export-ignore` so the archive a project is created from carries none of it |
 | Contributor tool | The agent tests, a separate module that runs coding hosts against a fixture workspace and is run by contributors outside CI: `context-circuit-source@agent-tests/` |
 | Never shipped | This knowledge tree, the workspace's own records, change files, release requests, the Go implementation, scripts, and the maintainer skills under `.agents/skills/` (`cc-source-develop`, `audit-cc-skills`, `review-changelog-files`) |

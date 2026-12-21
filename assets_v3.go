@@ -1,10 +1,15 @@
 package assets
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -15,9 +20,17 @@ var v3 embed.FS
 // still yields the skill's name and description.
 var skillHead = regexp.MustCompile(`^---\r?\nname: ([^\r\n]+)\r?\ndescription: ([^\r\n]+)\r?\n---\r?\n`)
 
+// releasedV3 is a version the installers accept: 3.0.0, 3.0.0-rc.1 or a
+// variant's 3.0.0-acme.2. A source build's 3.0.0-dev is none of them.
+var releasedV3 = regexp.MustCompile(`^3\.\d+\.\d+(-[a-z]+\.\d+)?$`)
+
 // V3Files resolves the v3 blank workspace from its manifest, adding a
 // pointer to each skill for every host that discovers skills by folder.
-func V3Files() (map[string][]byte, error) {
+//
+// The workspace pins cli, the version of the CLI that writes it, so a release
+// candidate pins itself and not a 3.0.0 nobody can install yet. A source build
+// is no release, so it pins product/v3/CLI_VERSION.
+func V3Files(cli string) (map[string][]byte, error) {
 	manifest, err := v3.ReadFile("scripts/release-manifest-v3.txt")
 	if err != nil {
 		return nil, err
@@ -44,6 +57,15 @@ func V3Files() (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
+		switch {
+		case fields[0] == "product/v3/CLI_VERSION" && releasedV3.MatchString(cli):
+			data = []byte(cli + "\n")
+		case fields[0] == "product/v3/VERSION":
+			// Once the repository releases 3.x, its own version file decides.
+			if v, err := bundled.ReadFile("VERSION"); err == nil && strings.HasPrefix(string(v), "3.") {
+				data = v
+			}
+		}
 		files[fields[1]] = data
 		if name, ok := strings.CutPrefix(fields[1], ".cc/skills/"); ok && strings.HasSuffix(name, "/SKILL.md") {
 			skill := strings.TrimSuffix(name, "/SKILL.md")
@@ -57,5 +79,36 @@ func V3Files() (map[string][]byte, error) {
 			}
 		}
 	}
+	files[V3Manifest] = v3Manifest(files)
 	return files, nil
+}
+
+// V3Manifest lists every shipped file with the SHA-256 it shipped with, so a
+// later upgrade can tell a file nobody touched, which it replaces, from one the
+// workspace edited, which it keeps.
+const V3Manifest = ".cc/MANIFEST"
+
+// v3Own are files a workspace starts from and then owns, and the version files,
+// which every upgrade moves. Neither is in the manifest.
+var v3Own = map[string]bool{
+	"workspace.yaml": true, "roles.yaml": true, ".gitignore": true, ".claude/settings.json": true,
+	".cc/VERSION": true, ".cc/CLI_VERSION": true, ".context-circuit/CLI_VERSION": true,
+}
+
+// V3Hash is a shipped file's hash. Line endings do not count, because a
+// checkout on Windows may convert them.
+func V3Hash(data []byte) string {
+	sum := sha256.Sum256(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+func v3Manifest(files map[string][]byte) []byte {
+	var b bytes.Buffer
+	b.WriteString("# Files this template shipped, as they were. Written by the CLI; upgrade reads it.\n")
+	for _, p := range slices.Sorted(maps.Keys(files)) {
+		if !v3Own[p] {
+			fmt.Fprintf(&b, "%s  %s\n", V3Hash(files[p]), p)
+		}
+	}
+	return b.Bytes()
 }

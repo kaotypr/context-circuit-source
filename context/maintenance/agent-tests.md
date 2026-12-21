@@ -12,7 +12,9 @@ result from what the agent leaves behind: files, Git refs, and the product's own
 `check --json`, plus pattern checks on the final reply where a scenario asks
 for an answer. A person still reads the items a pattern cannot judge.
 
-Nine scenarios cover orientation, joining a workspace, intent writing in two
+The committed scenarios and fixtures build a 2.6 workspace. The 3.0 template needs
+its own, so no agent result here speaks for 3.0 yet. The nine baseline scenarios
+cover orientation, joining a workspace, intent writing in two
 languages, planning, execution, completion, a direct change, and borrowed
 knowledge. Each names its checks, for example:
 
@@ -93,7 +95,7 @@ Owner:
 
 - `context-circuit-source@agent-tests/README.md` — the contributor guide: how to
   run, what a run touches, what it costs.
-- `context-circuit-source@agent-tests/scenarios/` — the twelve scenarios and
+- `context-circuit-source@agent-tests/scenarios/` — the scenarios and
   the checks each names.
 - `context-circuit-source@agent-tests/hosts.yaml` — the hosts, the model pins, and the credential variable names.
 - `context-circuit-source@agent-tests/triggers.yaml` — which changed paths need

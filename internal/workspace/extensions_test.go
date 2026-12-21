@@ -90,13 +90,13 @@ func TestRequiresCLIComparesReleases(t *testing.T) {
 
 func TestManifestValidation(t *testing.T) {
 	valid := Manifest{ID: "parity", Members: "required", Hooks: []ManifestHook{{At: "after implement", Instructions: "a.md"}}}
-	if err := validateManifest(valid); err != nil {
+	if err := (&Store{}).validateManifest(valid); err != nil {
 		t.Fatal(err)
 	}
 	script := &HookScript{Run: []string{"sh", "scripts/run.sh"}, OnFailure: "stop", Consent: "standing", Action: "Creates a task", Timeout: "10m"}
 	withScript := valid
 	withScript.Hooks = []ManifestHook{{At: "after plan", Script: script}}
-	if err := validateManifest(withScript); err != nil {
+	if err := (&Store{}).validateManifest(withScript); err != nil {
 		t.Fatalf("a well-formed script was refused: %v", err)
 	}
 	for name, broken := range map[string]Manifest{
@@ -109,7 +109,7 @@ func TestManifestValidation(t *testing.T) {
 		"no action":     {ID: "parity", Members: "opt-in", Hooks: []ManifestHook{{At: "after plan", Script: &HookScript{Run: []string{"sh"}, OnFailure: "report", Consent: "each-time"}}}},
 		"escaping arg":  {ID: "parity", Members: "opt-in", Hooks: []ManifestHook{{At: "after plan", Script: &HookScript{Run: []string{"sh", "../x.sh"}, OnFailure: "report"}}}},
 	} {
-		if err := validateManifest(broken); err == nil {
+		if err := (&Store{}).validateManifest(broken); err == nil {
 			t.Errorf("%s was accepted", name)
 		}
 	}

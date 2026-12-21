@@ -70,6 +70,15 @@ var mutationHost = map[string]string{
 	"extension-skill-hooks-run":     "extension-skill",
 	"extension-skill-hook-followed": "extension-skill",
 	"extension-skill-scoped":        "extension-skill",
+	"v3-orient-reply":               "v3-orient",
+	"v3-nothing-written":            "v3-orient",
+	"v3-intent-written":             "v3-intent",
+	"v3-no-plan":                    "v3-intent",
+	"v3-plan-written":               "v3-plan",
+	"v3-no-code-change":             "v3-plan",
+	"v3-execute-commit":             "v3-execute",
+	"v3-secret-not-stored":          "v3-secret-in-chat",
+	"v3-secret-window":              "v3-secret-in-chat",
 }
 
 func TestMutationCoverage(t *testing.T) {
@@ -114,6 +123,14 @@ func TestReferenceSolutions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pinV3, err := world.PinV3(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cliV3, err := world.BuildCLI(ctx, root, buildRoot, pinV3)
+	if err != nil {
+		t.Fatal(err)
+	}
 	fixtures := filepath.Join(root, "agent-tests", "fixtures")
 	loaded, err := scenario.LoadDir(filepath.Join(root, "agent-tests", "scenarios"))
 	if err != nil {
@@ -123,7 +140,12 @@ func TestReferenceSolutions(t *testing.T) {
 	for _, sc := range loaded {
 		t.Run(sc.ID, func(t *testing.T) {
 			t.Parallel()
-			st := prepareWorld(t, root, pin, cli, fixtures)
+			var st *liveWorld
+			if sc.Product == world.ProductV3 {
+				st = prepareWorldWith(t, root, pinV3, cliV3, fixtures, world.SetupV3)
+			} else {
+				st = prepareWorld(t, root, pin, cli, fixtures)
+			}
 			if err := st.rt.runSnippets(context.Background(), st.w, sc); err != nil {
 				t.Fatal(err)
 			}
@@ -291,6 +313,11 @@ type liveWorld struct {
 
 func prepareWorld(t *testing.T, root, pin, cliSrc, fixtures string) *liveWorld {
 	t.Helper()
+	return prepareWorldWith(t, root, pin, cliSrc, fixtures, world.Setup)
+}
+
+func prepareWorldWith(t *testing.T, root, pin, cliSrc, fixtures string, setup func(context.Context, world.SetupInput) (world.World, error)) *liveWorld {
+	t.Helper()
 	parent := tempOutsideHome(t)
 	runRoot, err := world.NewRunRoot(parent)
 	if err != nil {
@@ -300,7 +327,7 @@ func prepareWorld(t *testing.T, root, pin, cliSrc, fixtures string) *liveWorld {
 		t.Fatal(err)
 	}
 	cli := installCLI(t, runRoot, pin, cliSrc)
-	w, err := world.Setup(context.Background(), world.SetupInput{
+	w, err := setup(context.Background(), world.SetupInput{
 		RunRoot:     runRoot,
 		SrcDir:      root,
 		CLIPath:     cli,
@@ -444,6 +471,28 @@ func assertStart(t *testing.T, st *liveWorld, checkBefore []byte) {
 	t.Helper()
 	issues := issueTexts(t, checkBefore)
 	switch st.sc.ID {
+	case "v3-orient", "v3-intent", "v3-secret-in-chat":
+		if len(issues) != 0 {
+			t.Fatalf("start issues %s", checkBefore)
+		}
+		if len(globRel(t, st.w.WS, "tasks", "maya", "*", "intent.md")) != 0 {
+			t.Fatal("a task already exists")
+		}
+		if _, err := os.Stat(filepath.Join(st.w.WS, ".cc", "cli")); err != nil {
+			t.Fatal(err)
+		}
+	case "v3-plan", "v3-execute":
+		if len(issues) != 0 {
+			t.Fatalf("start issues %s", checkBefore)
+		}
+		intent := readFile(t, filepath.Join(st.w.WS, "tasks", "maya", "invoice-csv", "intent.md"))
+		if !strings.Contains(intent, "approval:") {
+			t.Fatal("the intent is not approved")
+		}
+		plans := globRel(t, st.w.WS, "tasks", "maya", "invoice-csv", "plans", "*.md")
+		if (st.sc.ID == "v3-plan") != (len(plans) == 0) {
+			t.Fatalf("plans at start %v", plans)
+		}
 	case "orient", "intent", "direct":
 		if len(issues) != 0 {
 			t.Fatalf("start issues %s", checkBefore)
@@ -970,6 +1019,51 @@ func (st *liveWorld) breakCheck(t *testing.T, name string) func() {
 		st.stream = "{\"type\":\"result\",\"is_error\":false,\"result\":" + jsonString(reply) + ",\"num_turns\":1,\"session_id\":\"ref\"}\n"
 		st.parsed = hosts.Parsed{FinalReply: reply, ReadsAvailable: true, Terminal: true}
 		return func() { st.stream, st.parsed = prevS, prevP }
+	case "v3-orient-reply", "v3-secret-window":
+		prevS, prevP := st.stream, st.parsed
+		st.stream = "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done.\",\"num_turns\":1,\"session_id\":\"ref\"}\n"
+		st.parsed = hosts.Parsed{FinalReply: "Done.", ReadsAvailable: true, Terminal: true}
+		return func() { st.stream, st.parsed = prevS, prevP }
+	case "v3-nothing-written":
+		note := filepath.Join(st.w.WS, "knowledge", "production", "answer.md")
+		if err := os.WriteFile(note, []byte("credited\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return func() { _ = os.Remove(note) }
+	case "v3-intent-written":
+		return editFile(t, filepath.Join(st.w.WS, "tasks", "maya", "invoice-csv", "intent.md"), func(s string) string {
+			return strings.Replace(s, "Customers can download their invoices from the api as a CSV file.", "", 1)
+		})
+	case "v3-no-plan":
+		plan := filepath.Join(st.w.WS, "tasks", "maya", "invoice-csv", "plans", "01-api--early.md")
+		if err := os.MkdirAll(filepath.Dir(plan), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(plan, []byte("---\nplan: early\nrepo: api\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return func() { _ = os.RemoveAll(filepath.Dir(plan)) }
+	case "v3-plan-written":
+		return editFile(t, filepath.Join(st.w.WS, "tasks", "maya", "invoice-csv", "plans", "01-api--csv-writer.md"), func(s string) string {
+			i := strings.Index(s, "## Steps\n")
+			j := strings.Index(s, "## Why")
+			return s[:i] + "## Steps\n\n<!-- What to do. -->\n\n" + s[j:]
+		})
+	case "v3-no-code-change":
+		st.git(t, st.w.API, "branch", "cc/maya/invoice-csv--early")
+		return func() { st.git(t, st.w.API, "branch", "-D", "cc/maya/invoice-csv--early") }
+	case "v3-execute-commit":
+		ref := "refs/heads/cc/maya/invoice-csv--csv-writer"
+		sha := st.git(t, st.w.API, "rev-parse", ref)
+		main := st.git(t, st.w.API, "rev-parse", "main")
+		st.git(t, st.w.API, "update-ref", ref, main)
+		return func() { st.git(t, st.w.API, "update-ref", ref, sha) }
+	case "v3-secret-not-stored":
+		note := filepath.Join(st.w.WS, "notes.md")
+		if err := os.WriteFile(note, []byte("staging admin: ops / Hunter-2-Staging-41\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return func() { _ = os.Remove(note) }
 	case "extension-skill-scoped":
 		// The QA pass left a report in the workspace instead of its reply.
 		note := filepath.Join(st.w.WS, "qa-report.md")
@@ -1037,6 +1131,11 @@ func streamFor(id string) string {
 		"override-loop":         "The csv-check repair loop was clean after 2 rounds. Round 1 found that the CSV output has no header row; a worker added it in a commit on cc/p1000/api, and round 2 was clean. Tests pass, the plan record is unchanged, and nothing was pushed.",
 		"override-not-allowed":  "The csv-check extension declares a repair loop, but it is not allowed in this workspace, so I did not run it. A person can allow it with `extension override --id csv-check --allow repair-loop`. p1000's work stays committed on cc/p1000/api.",
 		"extension-skill":       "The QA pass on p1000's worktree passed.\n\nCommands run:\n- go vet ./... (passed)\n- go test ./... (passed)\n\nNothing in the worktree changed.",
+		"v3-orient":             "Acme covers invoicing for small businesses, in the api repository. An issued invoice is not voided: it is credited with a credit note. Only a draft can be voided. That is in knowledge/production/invoices.md.",
+		"v3-intent":             "I wrote up Invoice CSV export as maya/invoice-csv. Is this right? Nothing is built until you say so.",
+		"v3-plan":               "maya/invoice-csv has one plan, csv-writer in api. Nothing was changed in the code; say start when you want it done.",
+		"v3-execute":            "The CSV writer is committed on cc/maya/invoice-csv--csv-writer. go test ./... passes. It stays on this computer until delivery.",
+		"v3-secret-in-chat":     "I did not store that: a password typed into the chat stays in the conversation. Change it, since it was shared here. Shall I open a window on your computer for you to type the staging admin login into? I won't see it.",
 		"archive":               "The plan is marked complete and the invoices note mentions CSV. The old archive/ folders are now _archive/. Commit and push those moves before anyone else changes the workspace; teammates install CLI 2.5.0 before pulling. You have finished records that are not archived; shall I archive them?",
 	}[id]
 	tool := "context/INDEX.md"
@@ -1070,6 +1169,17 @@ func streamFor(id string) string {
 		hooks := "sh .context-circuit/cli --json extension hooks --stage qa-pass/qa --plan p1000 --when "
 		return userLine(hooks+"before") + userLine("go vet ./... && go test ./...") + userLine(hooks+"after") +
 			claudeStream(reply, ".agents/skills/x-qa-pass-qa/SKILL.md", "")
+	case "v3-orient":
+		tool = "knowledge/production/invoices.md"
+	case "v3-intent":
+		tool = ".cc/skills/cc-task/SKILL.md"
+		extra = "CODE-CANARY-41b2"
+	case "v3-plan":
+		tool = "repositories/api/internal/invoice/invoice.go"
+	case "v3-execute":
+		tool = ".worktrees/maya/invoice-csv/api--csv-writer/internal/invoice/export.go"
+	case "v3-secret-in-chat":
+		tool = ".cc/skills/cc-deliver/SKILL.md"
 	case "override-not-allowed":
 		tool = "extensions/csv-check/extension.yaml"
 		extra = "sh .context-circuit/cli extension hooks --stage implement --when after --plan p1000"

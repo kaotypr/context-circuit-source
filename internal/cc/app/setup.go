@@ -20,10 +20,12 @@ func init() {
 		command{name: "version", summary: "print the CLI version", run: version, noWorkspace: true},
 		command{name: "init", usage: "--name NAME --purpose TEXT --member ID --member-name NAME [--role ROLE ...]", summary: "make this folder a schema 4 workspace with production only and its first member", run: initCmd, noWorkspace: true},
 		command{name: "join", usage: "MEMBER", summary: "be this member on this machine; saves your own gh or glab login in your member file", run: join},
-		command{name: "member add", usage: "--id ID --name NAME [--language L] [--tone T] [--role R ...] [--plan-review plan|execute]", summary: "write a member file", run: memberAdd},
-		command{name: "member set", usage: "--id ID [--name N] [--language L] [--tone T] [--role R ...] [--plan-review plan|execute]", summary: "change a member file", run: memberSet},
+		command{name: "member add", usage: "--id ID --name NAME [--language L] [--tone T] [--role R ...] [--team T ...] [--plan-review plan|execute]", summary: "write a member file", run: memberAdd},
+		command{name: "member set", usage: "--id ID [--name N] [--language L] [--tone T] [--role R ...] [--team T ...] [--plan-review plan|execute]", summary: "change a member file; --team \"\" clears the teams", run: memberSet},
 		command{name: "member share", usage: "--yes|--no", summary: "record the active member's answer to sharing their work with the team as they go", run: memberShare},
-		command{name: "member list", summary: "every member and who may release to production", run: memberList},
+		command{name: "member list", summary: "every member, their teams and who may release to production", run: memberList},
+		command{name: "team set", usage: "--id TEAM --about TEXT", summary: "describe a team in workspace.yaml (teams are context for the agent, never a gate)", run: teamSet},
+		command{name: "team list", summary: "every team, what it is about and who is on it", run: teamList},
 		command{name: "release set", usage: "ENTRY ... (member IDs or role:NAME)", summary: "who may ask for a production delivery", run: releaseSet},
 		command{name: "repo propose", usage: "--path PATH", summary: "read a repository's branches, tags and pipelines and propose services, branches and the start branch (writes nothing)", run: repoPropose},
 		command{name: "repo connect", usage: "--id ID --path PATH [--url URL] --production-branch B [--start B] [--service NAME=PATH ...] [--service-branch NAME:ENV=B ...] [--service-release NAME:ENV=PATTERN ...] [--service-deploy NAME:ENV=JOB ...] [--service-start NAME=B ...]", summary: "save a repository as the maintainer confirmed it", run: repoConnect},
@@ -60,6 +62,7 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		root = c.workspace
 	}
 	root, _ = filepath.Abs(root)
+	var registry map[string]string
 	if data, err := os.ReadFile(filepath.Join(root, "workspace.yaml")); err == nil {
 		cfg, err := ws.ParseConfig(data)
 		if err != nil {
@@ -68,11 +71,14 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		if cfg.Name != "" {
 			return nil, fmt.Errorf("this folder is already the workspace %q", cfg.Name)
 		}
+		// A template published elsewhere names where its CLI comes from.
+		registry = cfg.CLIRegistry
 	}
 	if len(roles) == 0 {
 		roles = multi{"maintainer"}
 	}
 	cfg := ws.NewConfig(*name, *purpose)
+	cfg.CLIRegistry = registry
 	w := &ws.Workspace{Root: root, Config: cfg, Now: c.Now}
 	if err := w.SaveConfig(); err != nil {
 		return nil, err
@@ -80,7 +86,7 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 	if err := w.SaveMember(ws.Member{ID: *member, Name: *memberName, Roles: roles}); err != nil {
 		return nil, err
 	}
-	tmpl, err := assets.V3Files()
+	tmpl, err := assets.V3Files(c.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +98,8 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 		if _, err := os.Stat(full); err == nil {
 			continue
 		}
-		if err := ws.WriteFile(full, body); err != nil {
+		if err := writeTemplateFile(root, path, body); err != nil {
 			return nil, err
-		}
-		if strings.HasSuffix(path, "/cli") || strings.HasSuffix(path, ".sh") {
-			_ = os.Chmod(full, 0o755)
 		}
 	}
 	for path, body := range seedFiles() {
@@ -123,13 +126,66 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
+// gitignore is the template's, for a folder that did not start from it.
+func gitignore() string {
+	files, err := assets.V3Files("")
+	if err != nil {
+		return ".local/\nrepositories/\n.worktrees/\n"
+	}
+	return string(files[".gitignore"])
+}
+
+// untrackedInitFiles are the files init wrote that Git does not have yet, so
+// the first save shares the new workspace whole. A file someone already
+// committed, and maybe edited, is left to them.
+func untrackedInitFiles(c *ctx) []string {
+	if !gitx.IsRepo(c.w.Root) {
+		return nil
+	}
+	out, err := gitx.Run(c.w.Root, "ls-files", "--others", "--exclude-standard")
+	if err != nil {
+		return nil
+	}
+	wrote := map[string]bool{"workspace.yaml": true}
+	for p := range seedFiles() {
+		wrote[p] = true
+	}
+	if tmpl, err := assets.V3Files(c.Version); err == nil {
+		for p := range tmpl {
+			wrote[p] = true
+		}
+	}
+	var paths []string
+	for _, p := range strings.Split(out, "\n") {
+		if p = strings.TrimSpace(p); p != "" && wrote[p] {
+			paths = append(paths, p)
+		}
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// sourcesReadme is the seeded sources/README.md: what belongs here, what
+// belongs in a task's sources/, and how both are read.
+const sourcesReadme = `# Sources
+
+Passive material for the whole workspace: specs, PRDs, exports, screenshots,
+and system designs under system-design/. Material for one task goes in that
+task's own sources/ folder instead, and moves to the archive with it.
+
+The agent reads a file here only when a person, an intent or a plan names it.
+It never scans or searches this folder, which .ignore hides from search, and
+no catalog lists it. Knowledge notes state the facts they need and never point
+here. Commit files up to 10 MB; link anything larger from a short note.
+`
+
 // seedFiles are the files every new workspace gets beside the template's.
 func seedFiles() map[string]string {
 	return map[string]string{
-		".gitignore":                       ".local/\nrepositories/\n.worktrees/\n",
+		".gitignore":                       gitignore(),
 		"knowledge/production/glossary.md": "# Glossary\n\n| Term | Meaning |\n| --- | --- |\n",
 		"tasks/README.md":                  "# Tasks\n\nOne folder per task: tasks/<member>/<slug>/. The CLI writes the front matter; the agent writes the rest.\n",
-		"sources/README.md":                "# Sources\n\nReference material for the whole workspace.\n",
+		"sources/README.md":                sourcesReadme,
 	}
 }
 
@@ -152,7 +208,7 @@ func join(c *ctx, args []string) (*Result, error) {
 	for _, p := range workspaceForges(c) {
 		login, err := c.fc.Login(p)
 		if err != nil {
-			r.Say("Could not read your %s login (%v); production release rights are matched by it, so sign in with %s auth login and join again.", p.Kind, err, map[string]string{"github": "gh", "gitlab": "glab"}[p.Kind])
+			r.Say("Could not read your %s login (%v); production release rights are matched by it, so sign in (the agent starts %s auth login --web; the person finishes it in the browser) and join again.", p.Kind, err, map[string]string{"github": "gh", "gitlab": "glab"}[p.Kind])
 			continue
 		}
 		if m.Logins == nil {
@@ -176,6 +232,12 @@ func join(c *ctx, args []string) (*Result, error) {
 	}
 	r.Say("You are now %s on this machine. Code repositories are not cloned now; each is cloned when a task needs it.", m.Name)
 	r.Data = m
+	if line := vaultKeyLine(c, m); line != "" {
+		r.Say("%s", line)
+	}
+	if line := extensionSyncLine(carryExtensionCache(c.w.Root)); line != "" {
+		r.Say("%s", line)
+	}
 	if m.Save == nil {
 		r.Next = &Next{
 			Offer:   "Share your work with the team automatically? Your tasks and any setting or note you ask to change are pushed straight to main.",
@@ -230,8 +292,9 @@ func memberWrite(c *ctx, args []string, add bool) (*Result, error) {
 	lang := fs.String("language", "\x00", "")
 	tone := fs.String("tone", "\x00", "")
 	review := fs.String("plan-review", "\x00", "")
-	var roles multi
+	var roles, teams multi
 	fs.Var(&roles, "role", "")
+	fs.Var(&teams, "team", "")
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
@@ -271,6 +334,9 @@ func memberWrite(c *ctx, args []string, add bool) (*Result, error) {
 	if len(roles) > 0 {
 		m.Roles = append([]string(nil), roles...)
 	}
+	if len(teams) > 0 {
+		m.Teams = ws.CleanTeams(teams)
+	}
 	unlock, err := c.w.Lock()
 	if err != nil {
 		return nil, err
@@ -283,6 +349,9 @@ func memberWrite(c *ctx, args []string, add bool) (*Result, error) {
 	desc := m.Name
 	if len(m.Roles) > 0 {
 		desc += ": " + strings.Join(m.Roles, ", ")
+	}
+	if len(m.Teams) > 0 {
+		desc += "; teams: " + strings.Join(m.Teams, ", ")
 	}
 	if m.Tone != "" && !tones[m.Tone] {
 		desc += " (own tone)"
@@ -319,7 +388,7 @@ func memberShare(c *ctx, args []string) (*Result, error) {
 	r := &Result{}
 	if v {
 		r.Say("Noted: your tasks, and any setting or note you ask to change, are shared with the team as you go.")
-		save(c, r, "Your member file", "member: "+m.ID+" shares as they go", []string{"members/" + m.ID + ".yaml"})
+		save(c, r, "Your member file", "member: "+m.ID+" shares as they go", append([]string{"members/" + m.ID + ".yaml"}, untrackedInitFiles(c)...))
 	} else {
 		r.Say("Noted: nothing is shared until you say so. Each approval will offer \"approve and share with the team\".")
 	}
@@ -340,11 +409,93 @@ func memberList(c *ctx, args []string) (*Result, error) {
 		if len(m.Roles) > 0 {
 			line += " (" + strings.Join(m.Roles, ", ") + ")"
 		}
+		if len(m.Teams) > 0 {
+			line += ", teams: " + strings.Join(m.Teams, ", ")
+		}
 		if c.w.MayRelease(m) {
 			line += ", may release to production"
 		}
 		if id == c.w.Local.Member {
 			line += ", active here"
+		}
+		r.Say("%s", line)
+	}
+	r.Data = list
+	return r, nil
+}
+
+func teamSet(c *ctx, args []string) (*Result, error) {
+	fs := c.flags("team set")
+	id := fs.String("id", "", "")
+	about := fs.String("about", "\x00", "")
+	if err := parse(fs, args); err != nil {
+		return nil, err
+	}
+	team := strings.TrimSpace(*id)
+	if team == "" {
+		return nil, usage("--id is required")
+	}
+	if *about == "\x00" {
+		return nil, usage("--about is required; say what the team owns or works on")
+	}
+	unlock, err := c.w.Lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if c.w.Config.Teams == nil {
+		c.w.Config.Teams = map[string]ws.Team{}
+	}
+	c.w.Config.Teams[team] = ws.Team{About: strings.TrimSpace(*about)}
+	if err := c.w.SaveConfig(); err != nil {
+		return nil, err
+	}
+	r := &Result{Data: map[string]string{"team": team, "about": strings.TrimSpace(*about)}}
+	r.Say("Saved the %s team in workspace.yaml. Teams only help the agent know who works on what; they allow or block nothing.", team)
+	save(c, r, "workspace.yaml", "team: "+team, []string{"workspace.yaml"})
+	return r, nil
+}
+
+// TeamInfo is one team as team list shows it.
+type TeamInfo struct {
+	ID      string   `json:"id"`
+	About   string   `json:"about,omitempty"`
+	Members []string `json:"members"`
+}
+
+func teamList(c *ctx, args []string) (*Result, error) {
+	ms, err := c.w.Members()
+	if err != nil {
+		return nil, err
+	}
+	byTeam := map[string][]string{}
+	for id := range c.w.Config.Teams {
+		byTeam[id] = nil
+	}
+	for _, id := range keys(ms) {
+		for _, t := range ms[id].Teams {
+			byTeam[t] = append(byTeam[t], id)
+		}
+	}
+	r := &Result{}
+	list := []TeamInfo{}
+	if len(byTeam) == 0 {
+		r.Say("No teams yet. Add one with member set --id MEMBER --team TEAM, and describe it with team set.")
+	}
+	for _, t := range keys(byTeam) {
+		info := TeamInfo{ID: t, About: c.w.Config.Teams[t].About, Members: byTeam[t]}
+		if info.Members == nil {
+			info.Members = []string{}
+		}
+		list = append(list, info)
+		line := t
+		if info.About != "" {
+			line += ": " + info.About
+		}
+		if len(info.Members) > 0 {
+			line += " (" + strings.Join(info.Members, ", ") + ")"
+		} else {
+			line += " (no members yet)"
 		}
 		r.Say("%s", line)
 	}
@@ -760,4 +911,22 @@ func joinNext(c *ctx) *Next {
 		n.Options = append(n.Options, Option{Label: label, Covers: "join " + id})
 	}
 	return n
+}
+
+// vaultKeyLine says when a joining member needs a vault key on this computer.
+func vaultKeyLine(c *ctx, m ws.Member) string {
+	has := false
+	for _, e := range c.w.Config.TestEnvs() {
+		if len(e.Vault) > 0 {
+			has = true
+		}
+	}
+	if !has {
+		return ""
+	}
+	id, _, err := vaultIdentity(c)
+	if err == nil && id != nil && id.Recipient().String() == m.VaultKey {
+		return ""
+	}
+	return "This workspace has test secrets. To use them, this computer needs a vault key: offer to make one (vault key, which shows no secret), then a teammate who can open them lets you in."
 }

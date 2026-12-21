@@ -93,6 +93,7 @@ func TestOutsideTheCodeOwedInProductionAgain(t *testing.T) {
 	spec := w.dir + "/o.yaml"
 	writeFile(t, spec, "plans:\n  - plan: p\n    repo: shop\n    outside:\n      - id: cfg\n        what: set LIMIT=3\n        owner: person\n")
 	w.ok("task", "plan", "--task", "maya/o", "--spec", spec)
+	w.writeSteps("maya/o")
 	w.ok("task", "start", "--task", "maya/o")
 	w.commit(w.ws+"/.worktrees/maya/o/shop--p", "maya/o", "a.txt", "a\n")
 	if e := w.fail("task", "deliver", "--task", "maya/o", "--env", "staging"); !strings.Contains(e, "set LIMIT=3") {

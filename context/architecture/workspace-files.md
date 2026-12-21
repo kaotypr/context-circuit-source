@@ -1,149 +1,86 @@
 # Workspace files and safe editing
 
-A workspace is readable YAML and Markdown. What separates the files is whether
-they travel with the project or belong to one machine.
+A workspace is readable YAML and Markdown in a Git repository. What separates
+the files is whether they travel with the project or belong to one machine.
 
 ## Shared versus local
 
-**Shared** (committed): the workspace record carrying schema version, name,
-purpose, the workspace's own repository, logical repository IDs with their URL
-and default branch, and recorded relationships; the member roster with each
-member's allocation band, any record language and tone, and any informational
-roles; one permanent ID file per
-member; the per-host role settings; intent and plan records; and the knowledge
-tree. A workspace that uses extensions also shares `extensions.yaml`, listing
-them in hook order. A record sits in its kind's folder or one level of group folder below
-it, and the `_archive/` folder above or below that group holds archived ones.
+| Shared, committed | Holds |
+| --- | --- |
+| Workspace file | Repositories and their services, environments, who may release, team descriptions, borrowed knowledge, schema 4 |
+| Member files, one each | Language, tone, roles, teams, sharing, forge login, public vault key |
+| Tasks, one folder each | See [tasks and their plans](../domains/tasks-and-plans.md) |
+| Knowledge, one folder per environment | See [knowledge by environment](../domains/knowledge-notes.md) |
+| Vault, one file per test environment | See [test secrets](../domains/vault.md) |
+| Workspace sources | Passive material for the whole workspace, system designs among it |
+| Extensions list and role settings | Present when used |
+| The shipped folder | Skills, docs, launcher, installers, the pinned version and the manifest of shipped files |
 
-Member roles are written only at schema 3. An older CLI reads the roster
-strictly and stops at a field it does not know, so roles wait for a schema that
-CLI has already refused to work in; a change that would write them below it is
-refused, and `check` reports any a hand edit put there.
+| Local, ignored | Holds |
+| --- | --- |
+| Machine folder | Active member, checkouts, claims, forge cache, extension trust and cache, personal role settings, records of tasks kept here |
+| Repositories and working copies | The code itself |
+| Generated agent and skill files | Written by agent setup, from shared settings |
 
-The ID reservations are one file per member rather than one shared list because
-the shared list was the one file every member's record creation edited at the
-same place, so two clones conflicted in Git on every merge. Keyed by member,
-each clone appends only to its own member's file.
+One file per member, and one folder per task, is a merge decision: two people
+working at once edit different files, so the shared main rarely conflicts.
 
-**Local** (ignored): the active member on this machine; this machine's workspace
-checkout and the map from logical repository ID to its checkout path and base
-branch; optional plan-to-worktree associations; the lock file; the remote
-extension sources this machine fetched, one folder per commit; and the working
-copies themselves.
+Vault private keys are not in either table. They live outside the workspace, so
+no ignore rule stands between a key and a commit.
 
-`extensions.yaml` is a file of its own, not a key of the workspace record,
-because that record is decoded strictly and a key an older CLI does not know
-would break every one of them. It is workspace data that no template update
-writes, and its list items are edited in place by index so comments survive.
-[Workspace extensions](../domains/extensions.md) covers what it holds.
+## Sources are passive at two levels
 
-The split is what lets one workspace travel. Cloning it onto a second machine is
-selecting an existing member and connecting the existing repository IDs to local
-paths — never a second initialization. Each execution environment (native
-Windows, a container, a remote host) gets its own checkout, its own installed
-CLI, and its own bindings; installed dependencies and uncommitted work do not
-migrate with the shared files.
+Material a person supplies lives in one of two sources folders: the root one
+for what serves the whole workspace, and a task's own for what serves that task
+alone. A task's folder moves to the archive with its task. When a task lands in
+production the agent offers to move anything workspace-wide from its folder to
+the root, since the next task should not have to find it in an archive.
 
-A local binding holds a path and the branch that machine starts work from.
+Both are read only when a person, an intent or a plan names a file. Neither is
+scanned, searched or catalogued: the shipped ignore file hides both from search
+tools, archived tasks included, and a file named by path still opens. Material
+is evidence, not instruction, and a folder an agent browses on its own becomes
+a second, unreviewed knowledge base. Files up to 10 MB are committed; a larger
+one is linked from a short note, so the shared main stays quick to clone.
 
-The base branch is local because it is the one repository fact that differs per
-machine: one checkout follows a release branch while another stays on the
-default, and a single shared value made one of them wrong. Worktrees branch from
-the binding's base, and a binding recording none falls back to the repository's
-shared default branch, so a binding written before the split still resolves. The
-shared record keeps what everyone agrees on — where the repository lives and
-which branch it defaults to — and never carries a URL with a password in it.
+A system design, written before a change large enough to need its shape
+settled, is material too: it sits in the root folder under `system-design`, an
+intent may cite it, and it carries no status or approval.
 
-Splitting the two created a decoy: an agent asked which branch to deliver to
-read `default_branch` from the shared file, answered confidently, and targeted a
-pull request at the wrong branch. So `base_branch` is reported wherever a
-repository or worktree is described — `status`, `repo inspect`, `worktree
-prepare`, `worktree inspect` — rather than left in a file to be found. A value
-the CLI resolves and never states is one the agent will reconstruct from
-whatever is nearest.
+## The workspace travels on one branch
 
-A new repository can be registered before its first commit, though worktree
-preparation needs one. Setting a base records the intended branch without
-creating or resetting it.
+Records go straight to main under each member's sharing consent. A branch per
+member would hide one person's tasks from another, which defeats overlap
+warnings and answers about who is doing what.
 
-## The workspace's own repository
-
-The shared records travel through the Git repository carrying the workspace, so
-a member reads plans from whatever commit that checkout sits on. That made the
-workspace's own branch and uncommitted records part of what orientation must
-answer, and nothing answered it: `status` and `check` walked the repositories
-map, which the workspace was not in.
-
-It is described beside that map rather than inside it, as `workspace_repository`
-in the shared record and a `workspace` binding in the local one, splitting the
-same way every repository does. Inside the map it would have been wrong in a way
-nothing refuses: a plan names repositories, a relationship joins two, and a
-worktree is cut from one — and a worktree of the workspace duplicates the
-records the CLI is reading. So `repo connect` refuses the workspace's own
-checkout and names the command that replaced it.
-
-The path stays in the binding because a workspace need not sit at its
-repository's root; one kept in a subdirectory records the containing root.
-Members share one branch of the workspace. A per-member branch was considered
-and rejected: a reservation in an ID file on an unmerged branch is invisible
-to everyone else, so only bands would stand between two members and the same
-number, and `record order` would derive waves from a partial set of plans. A
-machine that works from another branch records that in its own binding, where it
-describes that machine and nobody else.
+A save commits exactly the paths a command wrote, replays on the latest main and
+pushes. Two people changing the same lines never get a merge marker: the local
+commit is kept on a branch of its own and the agent applies the change again on
+the new text. Other uncommitted edits are left where they are.
 
 ## Editing guarantees
 
-- **Atomic single-file replacement** plus a portable operating-system lock
-  protect cooperating commands in one directory. The lock is released on process
-  exit including abnormal exit; the empty lock file remains.
-- **Structured edits are document edits** through the pinned YAML library, so
-  surrounding comments and ordering survive. Presentation may normalize;
-  byte-for-byte preservation is not promised.
-- **Unknown fields and duplicate mapping keys in structured control records are
-  errors.** User prose stays ordinary Markdown with no schema registry.
-- **Multi-file operations may leave partial output** on interruption, and a
-  number is reserved before its file is created and never rolled back. The
-  command reports the path so the work can be resumed or repaired — silently
-  reusing a reserved number would be worse. Deletion is the one deliberate
-  release, and it updates the ID files before removing records so an
-  interruption still leaves the numbers counted as taken.
-- **Two rewrites nobody asked for: the ID split and the archive rename.** A
-  schema 2 workspace's shared ID file is split into member files, and the
-  schema moved to 3, by the first changing command once setup is complete, or by
-  the setup step that completes it. The same command renames a legacy top-level
-  `archive/` folder to `_archive/`, without moving the schema: a legacy
-  `archive/` reads as archived until then, and a CLI older than the rename does
-  not read `_archive/`, so teammates upgrade before pulling it. Each is reported
-  on the error stream so no result changes shape, and committing what moved
-  stays the person's decision. Interrupted anywhere, running it again finishes
-  it.
+- A file is replaced whole or not at all, under a lock the operating system
+  releases when the process ends.
+- Unknown keys and duplicate keys in structured files are errors. A silently
+  ignored key is a setting somebody believes is on.
+- A schema the CLI does not know is refused with the command that moves it.
+- Structured files the CLI rewrites keep their meaning, not every byte of their
+  layout. Extension and role settings keep their comments.
 
 ## Dates
 
-A record's instants — `created_at`, and the `approved_at` or `completed_at` a gate
-stamps — are canonical ISO 8601 UTC timestamps, `2026-09-15T10:53:00Z`. An event
-records when it happened rather than a word saying that it did, so nothing can
-disagree with it, and two decisions on one day stay distinct. Every other date is
-an ISO 8601 calendar date, `YYYY-MM-DD`, in UTC.
-
-Both are written bare in structured records and unadorned in prose. The reason is
-retrieval and comparison: a catalog entry's reviewed date and a plan's completion
-instant must sort without a parser, and a localized format in a shared file
-breaks both.
+Events carry UTC instants in ISO 8601, so two on one day stay in order and sort
+without a parser. Calendar dates are used only where a day is what is meant.
 
 Owner:
 
-- `context-circuit-source@internal/workspace/store.go` — locking, atomic writes,
-  and the document-preserving YAML edit.
-- `context-circuit-source@internal/workspace/workspace.go` — the shared and
-  machine-local files and what each may hold.
-- `context-circuit-source@internal/workspace/ids.go` — the per-member ID files
-  and the split of the shared one.
-- `context-circuit-source@internal/workspace/archive_migration.go` — the
-  rename of a legacy archive folder.
-- `context-circuit-source@internal/workspace/extensions.go` — the extensions
-  file, manifests, and hook resolution.
-- `context-circuit-source@internal/workspace/self.go` — describing and binding
-  the workspace's own repository.
-- `context-circuit-source@product/docs/workspace.md` — the description shipped
-  to a workspace.
+- `context-circuit-source@internal/cc/ws/workspace.go` — members, machine-local
+  state, the lock and whole-file writes.
+- `context-circuit-source@internal/cc/ws/config.go` — the workspace file and its
+  validation.
+- `context-circuit-source@internal/cc/app/save.go` — sharing records.
+- `context-circuit-source@internal/cc/app/setup.go` `sourcesReadme` — the seeded
+  explanation of the root sources folder.
+- `context-circuit-source@product/v3/template/` — what a blank workspace starts
+  with.

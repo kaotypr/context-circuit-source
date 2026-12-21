@@ -18,8 +18,8 @@ create lifecycle records, or require worktrees or child agents. `context/` is
 validated by `go test`, which builds a throwaway workspace around it; do not
 register this checkout as one to run `check` by hand.
 
-`product/AGENTS.md.in` owns generated-workspace behavior. Files under `product/`
-and `template/` are packaging material, not instructions for this source task.
+`product/v3/AGENTS.md.in` owns generated-workspace behavior. `product/` outside
+`v3/` and `template/` are the 2.6 line. All of them are packaging material, not instructions for this source task.
 `CONTRIBUTING.md` describes the source layout and validation.
 
 Preserve unrelated and dirty work.
@@ -28,7 +28,7 @@ and follow it; it reports findings and edits nothing.
 To review change files, a pull request's release note, or a release's draft,
 read `.agents/skills/review-changelog-files/SKILL.md` and follow it; it reports
 findings and edits nothing.
-`context/` is live knowledge describing the current v2 product: retrieve
+`context/` is live knowledge describing the current 3.0 product: retrieve
 through `context/INDEX.md` rather than scanning it, and keep a note and its
 catalog entry consistent when either changes. Never inspect credentials,
 private provider payloads, host-local configuration, or another session's

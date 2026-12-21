@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -20,10 +21,10 @@ func init() {
 		command{name: "task share", usage: "--task TASK", summary: "stop keeping a local task on this machine: commit and share its records", run: taskShare},
 		command{name: "task new", usage: "--task MEMBER/SLUG --title TITLE [--builds-on TASK] [--bound-to ENV] [--direct] [--local]", summary: "create the task folder and its intent skeleton (on the person's yes to writing it up)", run: taskNew},
 		command{name: "task show", usage: "--task TASK", summary: "the task's intent, questions, plan and stage, with the review offer", run: taskShow},
-		command{name: "task list", usage: "[--all] [--archived]", summary: "your open tasks, newest first, each with its stage and what it waits on", run: taskList},
+		command{name: "task list", usage: "[--all] [--archived]", summary: "your open tasks, newest first, each with its stage and what it waits on, then the plans you drive in teammates' tasks", run: taskList},
 		command{name: "task approve", usage: "--task TASK --text WORDS --proceed plan|execute [--accept-all | --accept N ...] [--share] | --task TASK --plan PLAN --text WORDS", summary: "stamp approval of the intent, or of one plan, in the person's words; refused while a question has no answer", run: taskApprove},
-		command{name: "task decide", usage: "--task TASK --text WORDS [--outside ID --done|--waive] [--env ENV]", summary: "record a decision, or settle an Outside the code step", run: taskDecide},
-		command{name: "task plan", usage: "--task TASK --spec FILE [--remove PLAN ...]", summary: "save one plan file per repository step, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps", run: taskPlan},
+		command{name: "task decide", usage: "--task TASK --text WORDS [--outside ID --done|--waive] [--env ENV]", summary: "record a decision, or settle work outside the code", run: taskDecide},
+		command{name: "task plan", usage: "--task TASK --spec FILE [--remove PLAN ...]", summary: "save one plan file per repository change, plans/NN-<repo>--<plan>.md, numbered from their after lines; warns of overlaps", run: taskPlan},
 		command{name: "task order", usage: "--task TASK", summary: "the plans in order, with who drives each and its approval", run: taskOrder},
 		command{name: "task start", usage: "--task TASK [--plan PLAN] [--size-ok]", summary: "cut each plan's branch, from the fresh start branch or the earlier plan it builds on, and prepare its working copy; run again for plans that waited", run: taskStart},
 		command{name: "task report", usage: "--task TASK --state progress|ready|stopped --text WORDS", summary: "record progress, ready to deliver, or stopped with a problem", run: taskReport},
@@ -32,7 +33,7 @@ func init() {
 		command{name: "task overlaps", usage: "--task TASK", summary: "other open tasks touching the same repositories and paths", run: taskOverlaps},
 		command{name: "task claim", usage: "--task TASK [--session ID] [--take-over] [--release]", summary: "mark the task busy in this conversation", run: taskClaim},
 		command{name: "task knowledge", usage: "--task TASK", summary: "stamp knowledge.md as checked against the task branch tips now", run: taskKnowledge},
-		command{name: "status", summary: "your tasks first, then the team's: who, stage, where, what it touches", run: status},
+		command{name: "status", summary: "your tasks first, then the plans you drive in teammates' tasks, then the team's: who, stage, where, what it touches", run: status},
 	)
 }
 
@@ -40,11 +41,31 @@ func (c *ctx) loadTask(name string) (*ws.Task, error) {
 	if name == "" {
 		return nil, usage("--task is required: every call in a conversation carries its task")
 	}
-	n, err := ws.ParseTaskName(name)
+	n, err := c.taskName(name)
 	if err != nil {
 		return nil, err
 	}
 	return c.w.LoadTask(n)
+}
+
+// taskName reads a task's member/slug, or a 2.6 ID a migrated task keeps as an
+// alias (i100, p1000), since people go on calling their work by it.
+func (c *ctx) taskName(name string) (ws.TaskName, error) {
+	n, err := ws.ParseTaskName(name)
+	if err == nil || strings.Contains(name, "/") {
+		return n, err
+	}
+	names, lerr := c.w.ListTasks(true)
+	if lerr != nil {
+		return n, err
+	}
+	for _, cand := range names {
+		t, terr := c.w.LoadTask(cand)
+		if terr == nil && slices.Contains(t.Intent.Aliases, name) {
+			return cand, nil
+		}
+	}
+	return n, err
 }
 
 // writable checks that this conversation may write the task's records.
@@ -91,7 +112,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 		return nil, fmt.Errorf("%s exists in the archive; choose another slug", n)
 	}
 	if *builds != "" {
-		bn, err := ws.ParseTaskName(*builds)
+		bn, err := c.taskName(*builds)
 		if err != nil {
 			return nil, err
 		}
@@ -132,6 +153,7 @@ func taskNew(c *ctx, args []string) (*Result, error) {
 		r.Say("It is kept on this machine: its records are not committed or shared until task share. Code branches are still pushed when work is saved online.")
 	}
 	saveTask(c, r, t, "task: new "+n.String())
+	c.agentPoints(r, t, nil, "before intent", "after intent")
 	return r, nil
 }
 
@@ -252,7 +274,7 @@ func planSize(c *ctx, t *ws.Task) (bool, string) {
 		why = append(why, "it includes a data migration")
 	}
 	if operations {
-		why = append(why, "operations owns a step outside the code")
+		why = append(why, "operations owns work outside the code")
 	}
 	return len(why) > 0, strings.Join(why, ", ")
 }
@@ -293,6 +315,13 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 			return nil, usage("--accept takes question numbers")
 		}
 		accepted[n] = true
+	}
+	// Moving a current plan-only approval to execute keeps the
+	// suggestions the person already accepted.
+	if t.ApprovalCurrent() {
+		for _, n := range t.Intent.Approval.Accepted {
+			accepted[n] = true
+		}
 	}
 	var acc []int
 	for _, q := range ws.Questions(t.IntentBody) {
@@ -338,6 +367,7 @@ func taskApprove(c *ctx, args []string) (*Result, error) {
 	} else {
 		saveTask(c, r, t, "task: approve "+t.Name.String())
 	}
+	c.agentPoints(r, t, nil, "before plan")
 	return r, nil
 }
 
@@ -370,17 +400,17 @@ func taskDecide(c *ctx, args []string) (*Result, error) {
 	line := fmt.Sprintf("decided by %s: %s", me.ID, *text)
 	if *outside != "" {
 		if *done == *waive {
-			return nil, usage("an Outside the code step is settled with --done or --waive")
+			return nil, usage("work outside the code is settled with --done or --waive")
 		}
 		if !hasOutside(t, *outside) {
-			return nil, fmt.Errorf("no plan has a step outside the code named %q", *outside)
+			return nil, fmt.Errorf("no plan has work outside the code named %q", *outside)
 		}
 		ev.Kind, ev.Item = "outside", *outside
 		ev.State = "done"
 		if *waive {
 			ev.State = "waived"
 		}
-		line = fmt.Sprintf("outside step %s %s by %s: %s", *outside, ev.State, me.ID, *text)
+		line = fmt.Sprintf("outside the code: %s %s by %s: %s", *outside, ev.State, me.ID, *text)
 	}
 	unlock, err := c.w.Lock()
 	if err != nil {
@@ -766,12 +796,15 @@ func taskList(c *ctx, args []string) (*Result, error) {
 		Waits   string `json:"waits_on"`
 		Created string `json:"created"`
 		Local   bool   `json:"kept_local,omitempty"`
+		// AskedBy is set on a teammate's task that the active member
+		// drives: the whole task (DrivesTask) or the plans in Drives.
+		AskedBy    string   `json:"asked_by,omitempty"`
+		DrivesTask bool     `json:"drives_task,omitempty"`
+		Drives     []string `json:"drives,omitempty"`
 	}
-	var rows []row
+	var rows, driven []row
 	for _, n := range names {
-		if !*all && n.Member != me.ID {
-			continue
-		}
+		mine := n.Member == me.ID
 		t, err := c.w.LoadTask(n)
 		if err != nil {
 			continue
@@ -779,12 +812,28 @@ func taskList(c *ctx, args []string) (*Result, error) {
 		if !*archived && (t.Closed() || t.Cancelled()) {
 			continue
 		}
+		var drivesTask bool
+		var drives []string
+		if !mine && me.ID != "" {
+			drivesTask, drives = drivenBy(t, me.ID)
+		}
+		if !*all && !mine && !drivesTask && len(drives) == 0 {
+			continue
+		}
 		st := where.PreStage(c.w, t)
-		rows = append(rows, row{Task: n.String(), Title: t.Intent.Title, Stage: st, Waits: waitsOn(st), Created: t.Intent.Created, Local: t.Intent.Local})
+		x := row{Task: n.String(), Title: t.Intent.Title, Stage: st, Waits: waitsOn(st), Created: t.Intent.Created, Local: t.Intent.Local}
+		if !mine && (drivesTask || len(drives) > 0) {
+			x.AskedBy, x.DrivesTask, x.Drives = n.Member, drivesTask, drives
+			x.Waits = "you, on " + drivesWhat(drivesTask, drives)
+			driven = append(driven, x)
+			continue
+		}
+		rows = append(rows, x)
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Created > rows[j].Created })
-	r := &Result{Data: rows}
-	if len(rows) == 0 {
+	sort.SliceStable(driven, func(i, j int) bool { return driven[i].Created > driven[j].Created })
+	r := &Result{Data: append(rows, driven...)}
+	if len(rows) == 0 && len(driven) == 0 {
 		r.Say("No open tasks.")
 	}
 	for _, x := range rows {
@@ -794,10 +843,50 @@ func taskList(c *ctx, args []string) (*Result, error) {
 		}
 		r.Say("%s", line)
 	}
-	if len(rows) > 0 {
-		r.Next = &Next{Offer: "Continue with one of these, or start something new?", Options: []Option{{Label: "Continue " + rows[0].Title}, {Label: "Start something new"}}}
+	if len(driven) > 0 {
+		r.Say("Plans you drive in teammates' tasks (the folder is named for who asked):")
+		for _, x := range driven {
+			r.Say("  %s in %s (%s), asked by %s: %s", drivesWhat(x.DrivesTask, x.Drives), x.Title, x.Task, x.AskedBy, x.Stage)
+		}
+	}
+	open := -1
+	listed := append(rows, driven...)
+	for i, x := range listed {
+		if x.Stage != "closed" && x.Stage != "cancelled" {
+			open = i
+			break
+		}
+	}
+	if open >= 0 {
+		r.Next = &Next{Offer: "Continue with one of these, or start something new?", Options: []Option{{Label: "Continue " + listed[open].Title}, {Label: "Start something new"}}}
 	}
 	return r, nil
+}
+
+// drivenBy says whether member drives the whole task, or else which of its
+// plans name member as their driver.
+func drivenBy(t *ws.Task, member string) (bool, []string) {
+	if t.Log.Driver == member {
+		return true, nil
+	}
+	var plans []string
+	for _, p := range t.Plans {
+		if p.Driver == member {
+			plans = append(plans, p.Slug)
+		}
+	}
+	return false, plans
+}
+
+// drivesWhat names what a member drives in someone else's task.
+func drivesWhat(task bool, plans []string) string {
+	switch {
+	case task:
+		return "the whole task"
+	case len(plans) == 1:
+		return "plan " + plans[0]
+	}
+	return "plans " + strings.Join(plans, ", ")
 }
 
 func waitsOn(stage string) string {
@@ -835,8 +924,12 @@ func status(c *ctx, args []string) (*Result, error) {
 		Touches []string `json:"touches"`
 		Mine    bool     `json:"mine"`
 		Local   bool     `json:"kept_local,omitempty"`
+		// On a teammate's task: the active member drives the whole task,
+		// or the plans in Drives.
+		DrivesTask bool     `json:"drives_task,omitempty"`
+		Drives     []string `json:"drives,omitempty"`
 	}
-	var mine, team []row
+	var mine, driven, team []row
 	for _, n := range names {
 		t, err := c.w.LoadTask(n)
 		if err != nil || t.Closed() || t.Cancelled() {
@@ -850,13 +943,19 @@ func status(c *ctx, args []string) (*Result, error) {
 		if x.Local {
 			x.Stage += ", kept local"
 		}
-		if x.Mine {
+		if !x.Mine && me.ID != "" {
+			x.DrivesTask, x.Drives = drivenBy(t, me.ID)
+		}
+		switch {
+		case x.Mine:
 			mine = append(mine, x)
-		} else {
+		case x.DrivesTask || len(x.Drives) > 0:
+			driven = append(driven, x)
+		default:
 			team = append(team, x)
 		}
 	}
-	r := &Result{Data: append(mine, team...)}
+	r := &Result{Data: append(append(mine, driven...), team...)}
 	if me.ID == "" {
 		r.Say("Workspace %s (schema %d).", c.w.Config.Name, c.w.Config.Version)
 		noMember(c, r)
@@ -869,6 +968,12 @@ func status(c *ctx, args []string) (*Result, error) {
 		for _, x := range mine {
 			r.Say("  %s: %s; touches %s", x.Task, x.Stage, strings.Join(x.Touches, ", "))
 		}
+		if len(driven) > 0 {
+			r.Say("Plans you drive in teammates' tasks (the folder is named for who asked):")
+			for _, x := range driven {
+				r.Say("  %s in %s: %s; touches %s", drivesWhat(x.DrivesTask, x.Drives), x.Task, x.Stage, strings.Join(x.Touches, ", "))
+			}
+		}
 	}
 	r.Say("The team's:")
 	if len(team) == 0 {
@@ -876,6 +981,9 @@ func status(c *ctx, args []string) (*Result, error) {
 	}
 	for _, x := range team {
 		r.Say("  %s (%s): %s; touches %s", x.Task, x.Who, x.Stage, strings.Join(x.Touches, ", "))
+	}
+	if line := vaultWaitLine(c); line != "" {
+		r.Say("%s", line)
 	}
 	return r, nil
 }
@@ -973,7 +1081,7 @@ func taskClaim(c *ctx, args []string) (*Result, error) {
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
-	n, err := ws.ParseTaskName(*task)
+	n, err := c.taskName(*task)
 	if err != nil {
 		return nil, err
 	}

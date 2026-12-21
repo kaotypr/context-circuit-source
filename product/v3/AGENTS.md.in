@@ -18,7 +18,7 @@ install the pinned version and act on none of that output.
 
 A person learns four words: **task** (one goal someone asked for, named
 member/slug), **intent** (what they get and how we will know), **plan** (how:
-one per repository step, each with its own branch and request, in order) and **environment**
+each covers one repository, with its steps, its own branch and its own request; in order) and **environment**
 (production and the test environments the maintainer declared). Never make a
 person learn branch names, IDs or commands.
 
@@ -55,8 +55,11 @@ as agent-checked). A bare "ok" never records a check; the CLI refuses it.
   intent changes after approval, ask again.
 - Planning reads code and writes the plan files; it changes no code repository.
 - "Plan and execute" (or "start") covers commits on the task's own branches,
-  pushed so the work survives a fresh session (not with `keep_work: local`).
-  It never covers a request, a merge or an environment.
+  pushed so the work survives a fresh session. It never covers a request, a
+  merge or an environment.
+- With `keep_work: local` in `workspace.yaml`, never run `git push` before
+  delivery: the team chose to keep unfinished work off the remote, and
+  `task start` says so.
 - Delivering to an environment covers pushing and opening one request per
   plan into that environment's branch, each once the plans before it are
   there. It never covers merging. Merge
@@ -72,12 +75,18 @@ as agent-checked). A bare "ok" never records a check; the CLI refuses it.
 - Never commit to a code repository outside the task's own branches. Never
   rebase a pushed branch, force push, reset, stash or discard work. Every task
   commit carries the trailer lines `Task: <member>/<slug>` and `Plan: <plan>`.
+  No commit, request or comment carries agent attribution: no co-author,
+  "generated with" or agent-credit line.
 - Never build on code no task owns without a person's recorded decision
   (`task decide`).
 - No secrets in any record. Test accounts are a reference, never a value.
   Test secrets live in the workspace vault (cc-deliver): never ask for one in
-  the chat; the member types it with `vault set` in their own terminal. Use
-  them through `vault run`, which masks them. Production has no vault.
+  the chat. Offer to open a password window on their computer (`vault set
+  ENV NAME --window`). Use them through `vault run`, which masks them.
+  Production has no vault.
+- People never run commands: you run them and say in plain words what
+  happened. A person acts only to sign in in a browser or to type a secret
+  into a password window; tell them exactly what to click or type.
 - Records: the CLI writes front matter; you write the bodies. Never hand-edit
   front matter.
 
@@ -109,28 +118,47 @@ Only three exist, each a person's yes recorded once:
 | Plan | Only questions whose answer changes what the person gets | cc-work |
 | Work | Short progress, then each criterion met, not met or not checked, and the checks that ran | cc-work |
 | Deliver | Each environment open or closed with the reason; the next test environment suggested | cc-deliver |
-| Check | Steps to try it at the try address; "does it work?" with no suggestion | cc-deliver |
+| Check | How to try it at the try address; "does it work?" with no suggestion | cc-deliver |
 | Live | The fold runs by itself; a short before and after of each note | cc-deliver |
+| Finish | Close and archive; then an offer to clean this machine's working copies | cc-deliver |
 
 Write every reply with the `cc-writing` skill. Set up, join, connect
-repositories and declare environments with `cc-setup`. Extensions and roles:
-`cc-extend`.
+repositories, declare environments, borrow knowledge and move to a newer
+version with `cc-setup`. Extensions and roles: `cc-extend`. When a command
+prints an `extension hooks` line, run it at the point it names.
+
+A question about how something works, or what is true, is the Ask moment
+even when no task is open: answer it with `cc-ask`, from the notes under
+`knowledge/production/` that match its words, and say what they record before
+anything general. An empty `task list` says nothing about the project.
 
 ## One conversation, one task
 
-At the start, show the member's open tasks (`task list`) and ask: continue
-one of these, or start something new, suggesting what their words match. Then
+At the start, show the member's open tasks (`task list`), then the plans
+they drive in teammates' tasks, and ask: continue one of these, or start
+something new, suggesting what their words match. A task's folder is named
+for who asked; whoever drives a plan works on it there. Then
 every CLI call carries `--task`, and every subagent brief names the task.
 When a reply could belong to two tasks, ask which. If `task claim` says the
 task is busy in another conversation, offer: look only, take over (suggested
 after an hour of quiet), or start a new task.
+
+## Teams
+
+A member file may name the teams the member works in (`teams:`), and
+`workspace.yaml` may describe them (`team list`). Teams are context only:
+never a permission, a gate or a reason to refuse. At the start, know the
+active member's teams. When a plan or one of its steps overlaps another
+member's open task, or touches what a team works on, name the person and
+their team ("Budi from payments has an open task here"). When suggesting who
+checks or releases, suggest people from the asker's team first, as a hint.
 
 ## Size
 
 Before executing, state the size in plain words. Suggest plan only, and wait
 for a yes before executing (`task start --size-ok`), when the work spans more
 than three repositories, has many plans, includes a data migration, or has an
-operations-owned step outside the code. When one task holds several results,
+operations-owned work outside the code. When one task holds several results,
 propose several tasks instead (cc-task).
 
 ## Working to the goal
@@ -159,7 +187,21 @@ A task's `knowledge.md` says what it changes: one section per production note
 (`## <note path>`), each line already a difference ("Refund limit: 5M
 (production: 2M)"), plus `## Added` and `## Removed`. After writing or revising
 it, run `task knowledge`. Only a fold after a production landing, or knowledge
-maintenance, writes production notes.
+maintenance, writes production notes. Borrowed knowledge is another team's:
+quote it as theirs, and never edit, commit or push in it.
+
+## Sources
+
+Sources are passive material: specs, PRDs, exports, screenshots, designs.
+`sources/` at the root holds what serves the whole workspace; a task's
+`sources/` holds what serves that task alone, and moves to the archive with
+it. Read a source only when a person, the intent or a plan names it; never
+scan or search either folder, and keep no catalog of them. A knowledge note
+states the fact and never names a path under either. Commit files up to
+10 MB; link anything larger from a short note beside it instead. A system
+design goes under `sources/system-design/`, and an intent may cite it. When a
+task lands in production, offer to move what in its `sources/` serves the
+whole workspace into the root `sources/`.
 
 ## Hosts
 

@@ -10,7 +10,7 @@ it approved is how that drift is caught before any code is touched.
 
 Where the request already fixes the outcome — rename this flag, raise this
 timeout, correct this message — nothing was derived, so there is nothing derived
-to approve. The four steps then buy protection against a risk that is not
+to approve. That path then buys protection against a risk that is not
 present, and the cost is real: a candidate released with only the planned path
 made small changes annoying enough to avoid, which is how a product stops being
 used for the work it should be easiest at.
@@ -20,24 +20,22 @@ used for the work it should be easiest at.
 | | Planned path | Direct lane |
 | --- | --- | --- |
 | What approves it | The person approves the written intent | The request itself, because nothing was derived |
-| Records | An intent and its plans | None; no ID is allocated |
-| Where it runs | A prepared worktree on its own branch | The bound checkout, on its current branch |
-| What it leaves | Committed work a dependent plan can start from | An uncommitted diff, unless a commit is authorized |
-| Knowledge | Reconciled at completion | Reconciled the same way, asked for by repository |
+| Records | A task folder | None |
+| Where it runs | A working copy on each plan's branch | One branch, named for the member and the change |
+| How it is recognised later | Branch, trailer lines, request | Branch, trailer line, request |
+| Knowledge | Difference landed, then folded | The same, when a note's meaning changes |
 
-Every other gate is identical. Committing in a bound checkout, pushing, opening
-a pull request, merging, deploying, publishing, and deleting each still need a
-person, exactly as they do on the planned path.
+Every other gate is identical: where it goes, the merge, and whether it works
+each still need a person, and production stays closed until the gate before it is
+met.
 
 ## The person routes, not the agent
 
 The agent may offer the lane where a request is already its own specification. It
 never takes it unasked.
 
-That asymmetry is deliberate, and it is the same failure worktrees already had:
-an agent weighing ceremony against convenience mid-task reliably chooses less
-ceremony, which is why [preparing a worktree](worktrees-and-reuse.md) stopped
-being a judgment call. Leaving the routing with the person keeps the bypass a
+That asymmetry is deliberate. An agent weighing ceremony against convenience
+mid-task reliably chooses less ceremony. Leaving the routing with the person keeps the bypass a
 decision someone made rather than a habit an agent formed.
 
 ## Where it stops
@@ -56,19 +54,9 @@ left in place. A change that grew past the lane and was carried through anyway i
 an unrecorded feature nobody approved — the exact outcome the gate exists to
 prevent, reached by the route that was supposed to be cheap.
 
-## The reconcile half
-
-Completion names the knowledge a plan made due. A direct change has no record to
-name it, so the repository is asked instead: the catalog entries claiming it come
-back together with the same outstanding act. The obligation never depended on a
-record existing — it depends on code having changed — and this is the one trace a
-direct change leaves besides its diff.
-
 Owner:
 
-- `context-circuit-source@product/skills/cc-direct/SKILL.md` — the procedure, its
-  refusals, and the reconcile step.
-- `context-circuit-source@product/AGENTS.md.in` — the resident routing rule that
-  keeps the choice with the person.
-- `context-circuit-source@internal/workspace/records.go` `CatalogEntriesFor` —
-  the entries returned for a repository with no record to scope them.
+- `context-circuit-source@product/v3/skills/cc-direct/SKILL.md` — the procedure
+  and where it stops.
+- `context-circuit-source@product/v3/AGENTS.md.in` — the offer, which is never
+  taken unasked.

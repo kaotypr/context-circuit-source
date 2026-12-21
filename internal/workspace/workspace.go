@@ -191,6 +191,9 @@ func RolesCall(roles []string, clear bool) error {
 }
 
 func (s *Store) Config() (Config, error) {
+	if s.V3 != nil {
+		return s.V3.config(), nil
+	}
 	var cfg Config
 	if err := s.YAML("workspace.yaml", &cfg); err != nil {
 		// Candidates through 2.0.0-rc.6 recorded base_branch here, where one
@@ -273,6 +276,9 @@ func checkCLIRegistry(registry *CLIRegistry) error {
 var conflictMarker = regexp.MustCompile(`(?m)^(<{7}|={7}|>{7})( |$)`)
 
 func (s *Store) Members() (Members, error) {
+	if s.V3 != nil {
+		return s.V3.members(), nil
+	}
 	var members Members
 	if err := s.YAML("members.yaml", &members); err != nil {
 		// A merge left unresolved is the likeliest way a roster stops parsing,
@@ -419,6 +425,9 @@ func (s *Store) ActiveMember() (string, error) {
 }
 
 func (s *Store) activeMember(members Members) (string, error) {
+	if s.V3 != nil {
+		return s.V3.activeMember()
+	}
 	if len(members.Members) == 0 {
 		return "", fmt.Errorf("this workspace lists no members: %w", ErrIdentityRequired)
 	}

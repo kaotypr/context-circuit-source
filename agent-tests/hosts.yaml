@@ -55,3 +55,16 @@ hosts:
     timeout_seconds: 1800
     auth_env:
       - CURSOR_API_KEY
+  antigravity:
+    command: agy
+    # Provisional: the smallest-looking Flash pin from agy models, not yet
+    # confirmed against what a Gemini API key may use. See "Antigravity" in
+    # README.md.
+    model: gemini-3.6-flash-medium
+    effort: ""
+    host_version: "1.6.0"
+    provisional: true
+    timeout_seconds: 1800
+    # agy reports tokens and no cost; prices.yaml has no row for this pin yet.
+    auth_env:
+      - GEMINI_API_KEY

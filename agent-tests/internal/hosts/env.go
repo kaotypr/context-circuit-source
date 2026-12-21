@@ -20,6 +20,16 @@ var PassThroughDenied = []string{
 	"KUBECONFIG",
 }
 
+// NoDesktop keeps a run off the desktop of the machine running the tests.
+// The CLI opens no password window in a remote session, and says so to the
+// agent, so SSH_CONNECTION stops `vault set --window` from showing a real
+// dialog on any system. BROWSER stops tools that honour it from opening a
+// page. The decoy directory adds stand-ins for open, xdg-open and osascript.
+var NoDesktop = map[string]string{
+	"SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",
+	"BROWSER":        "false",
+}
+
 // BaseEnv builds the complete child environment, sorted KEY=VAL.
 // PATH is DecoyDir, then the caller's PATH when that value is non-empty.
 // A trailing colon is not added: an empty PATH entry is the current
@@ -44,6 +54,9 @@ func BaseEnv(in LaunchInput, extra map[string]string) []string {
 		"GIT_CONFIG_GLOBAL":   filepath.Join(in.RunRoot, "gitconfig"),
 		"GIT_TERMINAL_PROMPT": "0",
 		"NO_COLOR":            "1",
+	}
+	for k, v := range NoDesktop {
+		env[k] = v
 	}
 	for _, name := range in.Cfg.AuthEnv {
 		if deniedPassThrough(name) {

@@ -368,7 +368,7 @@ func envFindings(c *ctx, readForge bool) []Finding {
 		if !logins[key] {
 			logins[key] = true
 			if _, err := c.fc.Login(p); err != nil {
-				res = append(res, Finding{Kind: "warn", Subject: repo, Text: "cannot read the forge: " + err.Error(), Settle: "sign in with gh auth login or glab auth login; until then running reads unknown"})
+				res = append(res, Finding{Kind: "warn", Subject: repo, Text: "cannot read the forge: " + err.Error(), Settle: "the agent starts gh auth login --web or glab auth login and the person finishes it in the browser; until then running reads unknown"})
 				continue
 			}
 		}
