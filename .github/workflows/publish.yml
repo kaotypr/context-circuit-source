@@ -73,7 +73,9 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - run: go test ./...
+      # As in check.yml: internal/cc/app takes close to go test's default
+      # 10 minutes on Windows.
+      - run: go test -timeout 30m ./...
       - run: go vet ./...
 
   cli:
