@@ -134,8 +134,10 @@ anything general. An empty `task list` says nothing about the project.
 
 ## One conversation, one task
 
-At the start, show the member's open tasks (`task list`) and ask: continue
-one of these, or start something new, suggesting what their words match. Then
+At the start, show the member's open tasks (`task list`), then the plans
+they drive in teammates' tasks, and ask: continue one of these, or start
+something new, suggesting what their words match. A task's folder is named
+for who asked; whoever drives a plan works on it there. Then
 every CLI call carries `--task`, and every subagent brief names the task.
 When a reply could belong to two tasks, ask which. If `task claim` says the
 task is busy in another conversation, offer: look only, take over (suggested

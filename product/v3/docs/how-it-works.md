@@ -12,7 +12,7 @@ status by hand.
 | `members/<id>.yaml` | one file per member: language, tone, roles, plan review, sharing, own forge login |
 | `knowledge/production/` | what is live |
 | `knowledge/<env>/` | one difference file per task there and not yet live |
-| `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ (material for this task only; archived with it) |
+| `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ (material for this task only; archived with it); `<member>` is who asked, not who works on it |
 | `sources/` | material for the whole workspace, `system-design/` among it; read only when named, hidden from search, files over 10 MB linked |
 | `.cc/` | shipped by the template: skills, docs, launcher, installers, CLI_VERSION |
 | `extensions.yaml`, `roles.yaml` | optional: extra work around a stage, and the model each agent role uses |
@@ -32,7 +32,9 @@ and plans that can run together share a number. A repository may appear twice
 (add a field, use it elsewhere, remove the old one): the later plan's branch
 starts from the earlier one's. A request opens once the plans before it are in
 that environment. If the earlier plan was squash-merged, `task replay` first
-puts the later one on top of it. With `plan_approval: required` in
+puts the later one on top of it. A plan can be driven by another member (`driver`, or `task drive --plan P
+--to M`): it shows in their own `task list` and `status`, and they work on it
+in the asker's task. With `plan_approval: required` in
 `workspace.yaml`, each plan waits for its own approval; otherwise the intent's
 approval is enough.
 

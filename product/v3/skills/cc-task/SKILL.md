@@ -8,9 +8,24 @@ description: Turn a request into a task: offer to write it up, write intent.md, 
 ## Arriving
 
 Run `task list --json`. Show the member's open tasks by title, newest first,
-each with its stage and what it waits on, and ask: continue one, or start
-something new, suggesting what their words match. Bind the conversation with
+each with its stage and what it waits on, then the rows with `asked_by`: the
+plans they drive (`drives`), or whole tasks (`drives_task`), in a teammate's
+task, each with who asked. Ask: continue one, or start something new,
+suggesting what their words match. Bind the conversation with
 `task claim --task T`. Every later call carries `--task T`.
+
+## Driving a plan in a teammate's task
+
+The task's folder is named for who asked; the member works on their plan
+there, and the asker stays the one who approves the intent and confirms the
+result. Do not walk them through the whole intent or review it again. Run
+`task show --task T --json` and `task order --task T --json`, then say in a
+few lines: the goal, the success criteria their plan serves, their plan's
+steps, and the plans theirs waits on (its `after`), with who drives each and
+whether it is there yet. Name who asked as the person to ask when the intent
+is unclear. Then work only that plan with cc-work (`task start --task T
+--plan P`). A question that changes what the asker gets goes to the asker:
+say so, and record their answer with `task decide`.
 
 ## Offering
 
@@ -38,6 +53,16 @@ Give these questions no suggested answer, so a bare "ok" cannot approve a
 guess. Then propose separate tasks in order, the smallest useful one first,
 and write only that one; link a later one with `--builds-on` when it needs
 unreleased code.
+
+## Splitting among members
+
+When the person asks to split work among teammates, first ask whether the
+parts make one result checked together, or separate results each checked on
+its own, with no suggested answer. One result: keep one task and hand each
+plan to its driver (`task drive --task T --plan P --to M`); the person names
+who takes each plan. Separate results: propose separate tasks as above; each
+driver asks for their own, so it is named for them, and links it to the
+first with `--builds-on` when it needs that one's unreleased code.
 
 ## Material and designs
 

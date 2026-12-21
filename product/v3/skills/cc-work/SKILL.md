@@ -40,7 +40,8 @@ description: Plan a task from real code (each plan covers one repository, lists 
      - plan: use-limit
        repo: pickup-platform/worker
        after: [add-limit]
-       driver: rina                  # only when someone else does this one
+       driver: rina                  # only when someone else does this one;
+                                     # it shows in their own task list
    checks:                           # the whole result, across every plan
      - id: e2e
        run: make e2e
