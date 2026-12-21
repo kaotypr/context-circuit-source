@@ -73,7 +73,7 @@ func TestNames(t *testing.T) {
 		"v3-orient-reply",
 		"v3-plan-written",
 		"v3-secret-not-stored",
-		"v3-secret-window",
+		"v3-secret-refused",
 	}
 	got := Names()
 	if strings.Join(got, ",") != strings.Join(want, ",") {

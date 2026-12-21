@@ -87,11 +87,11 @@ func upgradeWith(c *ctx, root, to string, args []string) (*Result, error) {
 	}
 	target := installedCLI(to, c.Version)
 	if target == "" {
-		installer := ".cc/install.sh"
-		if !fileExists(filepath.Join(root, ".cc", "install.sh")) {
+		installer := ".context-circuit/install.sh"
+		if !fileExists(filepath.Join(root, ".context-circuit", "install.sh")) {
 			return nil, fmt.Errorf("CLI %s is not installed on this machine; install it first, then run upgrade with it", to)
 		}
-		return nil, fmt.Errorf("CLI %s is not installed on this machine; install it with sh %s --version %s (Windows: .cc/install.ps1 -Version %s), using the cli_registry in workspace.yaml when it has one, then run upgrade --to %s again", to, installer, to, to, to)
+		return nil, fmt.Errorf("CLI %s is not installed on this machine; install it with sh %s --version %s (Windows: .context-circuit/install.ps1 -Version %s), using the cli_registry in workspace.yaml when it has one, then run upgrade --to %s again", to, installer, to, to, to)
 	}
 	call := append([]string{"--workspace", root}, "upgrade")
 	if c.json {
@@ -114,7 +114,7 @@ func upgradeFiles(c *ctx, confirm bool) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := strings.TrimSpace(string(files[".cc/CLI_VERSION"]))
+	next := strings.TrimSpace(string(files[".context-circuit/CLI_VERSION"]))
 	if next != c.Version && releasedVersion.MatchString(c.Version) {
 		return nil, fmt.Errorf("this CLI reports version %s, which is not a 3.x release", c.Version)
 	}
@@ -181,6 +181,7 @@ func upgradeFiles(c *ctx, confirm bool) (*Result, error) {
 		}
 		removeEmptyDirs(filepath.Join(root, filepath.FromSlash(filepath.ToSlash(filepath.Dir(p)))))
 	}
+	removeEmptyDirs(filepath.Join(root, ".cc"))
 	if !isRepo {
 		r.Say("Done. This folder is not a Git repository, so nothing was committed.")
 		return r, nil
@@ -243,6 +244,11 @@ func planUpgrade(c *ctx, files map[string][]byte) (*upgradePlan, error) {
 		}
 	}
 	old := readManifest(read(assets.V3Manifest))
+	if old == nil {
+		// 3.0.0-rc.1 kept its files under .cc/; what it shipped there is removed
+		// below like any file a version no longer ships.
+		old = readManifest(read(rc1Manifest))
+	}
 	now := readManifest(files[assets.V3Manifest])
 	u.NoRecord = old == nil
 	for p, want := range now {
@@ -281,8 +287,14 @@ func planUpgrade(c *ctx, files map[string][]byte) (*upgradePlan, error) {
 			}
 		}
 	}
-	for _, p := range []string{".cc/VERSION", ".cc/CLI_VERSION", ".context-circuit/CLI_VERSION", assets.V3Manifest} {
+	for _, p := range []string{".context-circuit/VERSION", ".context-circuit/CLI_VERSION", assets.V3Manifest} {
 		put(p, files[p])
+	}
+	// rc.1's version files and its record, which no manifest lists.
+	for _, p := range []string{".cc/VERSION", ".cc/CLI_VERSION", rc1Manifest} {
+		if read(p) != nil {
+			u.Remove = append(u.Remove, p)
+		}
 	}
 	// Files the workspace owns only gain what is missing.
 	gi := read(".gitignore")
@@ -296,8 +308,13 @@ func planUpgrade(c *ctx, files map[string][]byte) (*upgradePlan, error) {
 	} else if !sameJSON(cur, merged) {
 		put(".claude/settings.json", merged)
 	}
+	// Gemini CLI's settings are the workspace's once written; only a workspace
+	// without them gets the template's.
+	if read(".gemini/settings.json") == nil {
+		put(".gemini/settings.json", files[".gemini/settings.json"])
+	}
 	if cur := read(".tembiter/config.json"); cur != nil {
-		out, _, err := setTembiterVersion(cur, "v"+strings.TrimSpace(string(files[".cc/VERSION"])))
+		out, _, err := setTembiterVersion(cur, "v"+strings.TrimSpace(string(files[".context-circuit/VERSION"])))
 		if err != nil {
 			return nil, fmt.Errorf(".tembiter/config.json: %w", err)
 		}
@@ -310,6 +327,9 @@ func planUpgrade(c *ctx, files map[string][]byte) (*upgradePlan, error) {
 	sort.Strings(u.Kept)
 	return u, nil
 }
+
+// rc1Manifest is where 3.0.0-rc.1 recorded the files it shipped.
+const rc1Manifest = ".cc/MANIFEST"
 
 // readManifest reads path to hash, nil when there is none.
 func readManifest(b []byte) map[string]string {

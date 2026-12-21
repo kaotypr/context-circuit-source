@@ -265,9 +265,13 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 		if p == "workspace.yaml" || p == ".gitignore" {
 			continue
 		}
+		if _, err := os.Stat(filepath.Join(root, p)); err == nil && p == ".gemini/settings.json" {
+			// The team's own Gemini CLI settings stay theirs.
+			continue
+		}
 		m.writes[p] = b
 	}
-	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .cc/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")
+	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .context-circuit/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")
 	if len(roles) > 0 {
 		b, err := yaml.Marshal(map[string]any{"roles": roles})
 		if err != nil {
@@ -280,18 +284,18 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 		m.say("%s stays as it is: an extension written for 2.6 keeps working, its stage names are read as the 3.0 ones, this machine's cached copies are copied to .local/extensions/, and its scripts ask to be allowed again on each machine", extensionsFile)
 	}
 	m.ignore = ignoreLines(v3files[".gitignore"])
-	pin := strings.TrimSpace(string(v3files[".cc/CLI_VERSION"]))
-	m.say("the CLI pin moves to %s in .cc/CLI_VERSION; .context-circuit/CLI_VERSION stays on purpose with the same pin, so a 2.6 CLI refuses this workspace and names %s to install", pin, pin)
+	pin := strings.TrimSpace(string(v3files[".context-circuit/CLI_VERSION"]))
+	m.say("the CLI pin moves to %s in .context-circuit/CLI_VERSION, where a 2.6 CLI also reads it, so a 2.6 CLI refuses this workspace and names %s to install", pin, pin)
 	if b, err := os.ReadFile(filepath.Join(root, ".claude", "settings.json")); err == nil {
 		merged, err := mergeClaudeSettings(b, v3files[".claude/settings.json"])
 		if err != nil {
 			return nil, fmt.Errorf(".claude/settings.json: %w", err)
 		}
 		m.writes[".claude/settings.json"] = merged
-		m.say(".claude/settings.json: the .context-circuit/cli permissions become .cc/cli; the workspace's own entries are kept")
+		m.say(".claude/settings.json: the 3.0 launcher permissions are added; the workspace's own entries are kept")
 	}
 	if b, err := os.ReadFile(filepath.Join(root, ".tembiter", "config.json")); err == nil {
-		version := "v" + strings.TrimSpace(string(v3files[".cc/VERSION"]))
+		version := "v" + strings.TrimSpace(string(v3files[".context-circuit/VERSION"]))
 		out, from, err := setTembiterVersion(b, version)
 		if err != nil {
 			return nil, fmt.Errorf(".tembiter/config.json: %w", err)
@@ -606,8 +610,9 @@ func filesToReview(root string, m *migration, v3files map[string][]byte) []strin
 }
 
 // mergeClaudeSettings moves the workspace's Claude Code settings to the 3.0
-// launcher: each .context-circuit/cli permission becomes .cc/cli, the
-// template's entries are added, and every other entry and key is kept.
+// launcher: each permission for the 3.0.0-rc.1 launcher under .cc/ moves to
+// .context-circuit/, the template's entries are added, and every other entry
+// and key is kept.
 func mergeClaudeSettings(current, template []byte) ([]byte, error) {
 	var cur, tmpl map[string]any
 	if err := json.Unmarshal(current, &cur); err != nil {
@@ -628,7 +633,7 @@ func mergeClaudeSettings(current, template []byte) ([]byte, error) {
 	seen := map[string]bool{}
 	add := func(v any) {
 		if s, ok := v.(string); ok {
-			s = strings.ReplaceAll(s, ".context-circuit/cli", ".cc/cli")
+			s = strings.ReplaceAll(s, ".cc/cli", ".context-circuit/cli")
 			if seen[s] {
 				return
 			}

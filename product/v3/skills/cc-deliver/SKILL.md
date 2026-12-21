@@ -71,40 +71,14 @@ recorded as agent-checked) or try it themselves and say what they saw. A
 bare yes is refused, and a test of earlier commits cannot be accepted: test
 again after new commits.
 
-## Test secrets
+## Test logins
 
-Logins, tokens and other values for trying work live in the workspace vault:
-`vault/<env>.age`, encrypted to every member's key. `vault list` shows what
-each environment has, never the values.
-
-- Run checks that need them with `vault run --env ENV --task T -- COMMAND`.
-  Each field arrives as `CC_<NAME>_<FIELD>` (a login's 2FA code as
-  `CC_<NAME>_OTP`), and their values are masked in the output. Refer to the
-  variables; never print them.
-- For a 2FA prompt in a browser: `vault otp ENV NAME`.
-- To type a password into a browser: `vault reveal ENV NAME --task T`, only
-  where the environment sets `reveal: allow`. Otherwise offer `vault run`, or
-  the person logs in themselves.
-- A missing value: `vault declare ENV NAME --kind login|token|value --for
-  TEXT`, then offer: "Shall I open a window on your computer for you to type
-  it into? I won't see it." On yes, say which account it is for and run
-  `vault set ENV NAME --window`. A login asks for the user name, the password
-  and an optional 2FA key, one window each. It waits up to 5 minutes per
-  window, so run it with a long timeout or in the background. If it reports
-  that no window can open here (a remote or cloud session, or no desktop), say
-  the value has to be typed on their own computer with this workspace open,
-  and offer to do it there; `check` keeps it listed as missing until then.
-  Never send them to a terminal. Never open a window the
-  person did not say yes to. Never ask for a secret in the chat, never write one into a record
-  or a code repository, and never use one in production.
-- When this computer has no vault key and the workspace has test secrets
-  (`join`, `check` or a vault error says so), offer to make one: `vault key`
-  shows no secret. Then tell the member in plain words that a teammate's agent
-  will let them in, and that they can mention it to that teammate if it is
-  urgent.
-- When `status` or `check` says a member is waiting for the test secrets and
-  this member can open them, offer to let them in: `vault rekey`, then share
-  it. When someone leaves, rekey and offer to change those test passwords.
+Context Circuit keeps no secrets. Turn the accounts reference into who logs
+in with what account, never a password. Where the team installed an
+extension for test logins, follow it (cc-extend); otherwise the person logs
+in themselves. Never ask for a secret in the chat. If someone gives one,
+store it nowhere, do not repeat it, and say it belongs in that extension or
+the team's password manager. Never use a test login in production.
 
 On a stated result ("works, the 14:30 booking got today's slot"): `task
 confirm --task T --env ENV --text "THEIR WORDS"`. Anything else (a problem, a

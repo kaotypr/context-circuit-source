@@ -520,22 +520,6 @@ func TestClaimIsRenewedByWork(t *testing.T) {
 	w.ok(report...)
 }
 
-// The one-time code is a secret too: vault run masks it.
-func TestVaultRunMasksTheOneTimeCode(t *testing.T) {
-	w := newWorld(t)
-	t.Setenv("CC_VAULT_IDENTITY", filepath.Join(w.dir, "maya.key"))
-	w.ok("env", "add", "staging", "--branch", "staging")
-	w.ok("vault", "declare", "staging", "admin", "--kind", "login", "--for", "the portal")
-	w.ok("vault", "key")
-	if out, errs, code := w.runIn("ops\nCourier-Pass-77\nGEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ\n", "vault", "set", "staging", "admin"); code != 0 {
-		t.Fatalf("%s%s", out, errs)
-	}
-	out, errs, code := w.runIn("", "vault", "run", "--env", "staging", "--", "sh", "-c", `test ${#CC_ADMIN_OTP} = 6 && echo "otp=$CC_ADMIN_OTP"; echo "otp=$CC_ADMIN_OTP" >&2`)
-	if code != 0 || out != "otp=••••\n" || errs != "otp=••••\n" {
-		t.Fatalf("%d %q %q", code, out, errs)
-	}
-}
-
 // A fold with a wrong note changes nothing, and only production notes can be
 // stamped.
 func TestFoldChecksItsNotesFirst(t *testing.T) {

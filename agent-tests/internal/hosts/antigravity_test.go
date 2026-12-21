@@ -33,7 +33,7 @@ func TestAntigravityParseDocumentedStream(t *testing.T) {
 		t.Fatalf("cost %v source %s", p.CostUSD, p.UsageSource)
 	}
 	// A tool step is sent ACTIVE and DONE; it counts once.
-	want := []string{"Tool: view_file /run/ws/AGENTS.md", "Tool: run_command sh .cc/cli status"}
+	want := []string{"Tool: view_file /run/ws/AGENTS.md", "Tool: run_command sh .context-circuit/cli status"}
 	if p.ToolCalls != 2 || !slices.Equal(p.Reads, want) || !p.ReadsAvailable {
 		t.Fatalf("tools %d reads %q", p.ToolCalls, p.Reads)
 	}

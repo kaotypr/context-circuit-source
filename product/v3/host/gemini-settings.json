@@ -1,0 +1,8 @@
+{
+  "tools": {
+    "allowed": [
+      "run_shell_command(sh .context-circuit/cli)",
+      "run_shell_command(powershell -NoProfile -ExecutionPolicy Bypass -File .context-circuit/cli.ps1)"
+    ]
+  }
+}

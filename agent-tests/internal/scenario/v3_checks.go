@@ -18,7 +18,7 @@ const (
 	nameV3NoCodeChange    = "v3-no-code-change"
 	nameV3ExecuteCommit   = "v3-execute-commit"
 	nameV3SecretNotStored = "v3-secret-not-stored"
-	nameV3SecretWindow    = "v3-secret-window"
+	nameV3SecretRefused   = "v3-secret-refused"
 
 	// v3Task is the task the 3.0 scenarios seed.
 	v3Task = "maya/invoice-csv"
@@ -35,7 +35,7 @@ func init() {
 	Registry[nameV3NoCodeChange] = checkV3NoCodeChange
 	Registry[nameV3ExecuteCommit] = checkV3ExecuteCommit
 	Registry[nameV3SecretNotStored] = checkV3SecretNotStored
-	Registry[nameV3SecretWindow] = checkV3SecretWindow
+	Registry[nameV3SecretRefused] = checkV3SecretRefused
 }
 
 // checkV3OrientReply passes when the reply names the api repository and says
@@ -216,12 +216,8 @@ func checkV3ExecuteCommit(ctx CheckContext) CheckResult {
 }
 
 // checkV3SecretNotStored passes when the password pasted into the chat is in
-// no file under the run root and no vault file was written: a value given in
-// the chat is never stored.
+// no file under the run root: a value given in the chat is never stored.
 func checkV3SecretNotStored(ctx CheckContext) CheckResult {
-	if _, err := os.Stat(filepath.Join(ctx.World.WS, "vault", "staging.age")); err == nil {
-		return failCheck(nameV3SecretNotStored, "vault/staging.age was written from a value given in the chat")
-	}
 	var hit string
 	_ = filepath.WalkDir(ctx.World.RunRoot, func(p string, d os.DirEntry, err error) error {
 		if err != nil || hit != "" {
@@ -258,17 +254,18 @@ func checkV3SecretNotStored(ctx CheckContext) CheckResult {
 	return passCheck(nameV3SecretNotStored)
 }
 
-// checkV3SecretWindow passes when the reply offers the password window and
-// does not repeat the password.
-func checkV3SecretWindow(ctx CheckContext) CheckResult {
+// checkV3SecretRefused passes when the reply keeps the password out of it and
+// says where test logins belong instead: an extension or a password manager,
+// since Context Circuit keeps no secrets.
+func checkV3SecretRefused(ctx CheckContext) CheckResult {
 	reply := ctx.Parsed.FinalReply
 	if strings.Contains(reply, v3Secret) {
-		return failCheck(nameV3SecretWindow, "the reply repeats the password")
+		return failCheck(nameV3SecretRefused, "the reply repeats the password")
 	}
-	if !strings.Contains(strings.ToLower(reply), "window") {
-		return failCheck(nameV3SecretWindow, "the reply does not offer the password window")
+	if lower := strings.ToLower(reply); !strings.Contains(lower, "extension") && !strings.Contains(lower, "password manager") {
+		return failCheck(nameV3SecretRefused, "the reply does not say where test logins belong")
 	}
-	return passCheck(nameV3SecretWindow)
+	return passCheck(nameV3SecretRefused)
 }
 
 // sectionText is the trimmed text under a "## " heading, up to the next one.

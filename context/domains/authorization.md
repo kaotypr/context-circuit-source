@@ -11,7 +11,7 @@ What a person decides, and what one decision covers afterwards.
 | Where it goes | An environment they named or picked from the offer |
 | Whether it works | What they saw, or their stated acceptance of the agent's own test |
 | Building on code no task owns | A recorded decision |
-| Settings that widen what others may do | Who may release, agent merges, reading vault values, extension scripts |
+| Settings that widen what others may do | Who may release, agent merges, extension scripts |
 
 Neither a command, nor an editable file, nor another agent can supply one. The
 CLI records a decision somebody made; recording is not deciding. The request
@@ -40,10 +40,10 @@ by a person always.
 
 ## Standing consents
 
-Three answers are given once and stay given: a member's records are shared as
-they go, the agent merges in a named test environment, and the agent reads vault
-values in a named test environment. Each is visible in a shared file and each
-can be turned off. An extension script may carry a fourth kind for its own named
+Two answers are given once and stay given: a member's records are shared as
+they go, and the agent merges in a named test environment. Each is visible in a
+shared file and each can be turned off. An extension script may carry a third
+kind for its own named
 action; see [workspace extensions](extensions.md).
 
 Sharing exists because asking before every record commit taught people to say yes

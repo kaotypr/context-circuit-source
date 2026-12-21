@@ -9,7 +9,7 @@ generated workspaces, not this one.
 | Component | Owns |
 | --- | --- |
 | `context-circuit-source@product/v3/` | Everything a 3.x workspace receives: entry instruction, docs, skills, launcher, installers, blank files; its README is the published guide |
-| `context-circuit-source@internal/cc/` | The 3.x CLI: commands, files, Git, forge, environment state, vault |
+| `context-circuit-source@internal/cc/` | The 3.x CLI: commands, files, Git, forge, environment state |
 | `context-circuit-source@internal/workspace/` | Extensions, roles, dispatch, locking and runtime reuse for both lines, and the 2.6 records |
 | `context-circuit-source@internal/cli/` | The 2.6 command surface, and the pin hand-off both lines use |
 | `context-circuit-source@product/`, `template/` outside `v3` | The 2.6 template, kept for its patches and for tests that build a 2.6 workspace |

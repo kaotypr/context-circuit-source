@@ -1,6 +1,7 @@
-# Exact source-to-output mapping for the v3 blank workspace. Host pointers
-# for each skill (.claude/, .agents/, .cursor/) are generated from the skill's
-# own name and description.
+# Exact source-to-output mapping for the v3 blank workspace. Skills live in
+# .agents/skills/; a pointer to each for the hosts that read only their own
+# folder (.claude/, .cursor/, .gemini/) is generated from the skill's own name
+# and description.
 product/v3/AGENTS.md.in AGENTS.md
 product/v3/CLAUDE.md.in CLAUDE.md
 product/v3/GEMINI.md.in GEMINI.md
@@ -8,32 +9,32 @@ product/v3/template/workspace.yaml workspace.yaml
 product/v3/template/gitignore.in .gitignore
 product/v3/template/ignore.in .ignore
 product/v3/template/roles.yaml roles.yaml
-product/v3/docs/how-it-works.md .cc/docs/how-it-works.md
-product/v3/docs/commands.md .cc/docs/commands.md
-product/v3/docs/flow.md .cc/docs/flow.md
-product/v3/launcher/cli.sh .cc/cli
-product/v3/launcher/cli.ps1 .cc/cli.ps1
-product/launcher/gitattributes .cc/.gitattributes
-product/v3/launcher/install.sh .cc/install.sh
-product/v3/launcher/install.ps1 .cc/install.ps1
+product/v3/docs/how-it-works.md .context-circuit/docs/how-it-works.md
+product/v3/docs/commands.md .context-circuit/docs/commands.md
+product/v3/docs/flow.md .context-circuit/docs/flow.md
+product/v3/launcher/cli.sh .context-circuit/cli
+product/v3/launcher/cli.ps1 .context-circuit/cli.ps1
+product/launcher/gitattributes .context-circuit/.gitattributes
+product/v3/launcher/install.sh .context-circuit/install.sh
+product/v3/launcher/install.ps1 .context-circuit/install.ps1
 product/v3/host/claude-settings.json .claude/settings.json
-product/v3/CLI_VERSION .cc/CLI_VERSION
+product/v3/host/gemini-settings.json .gemini/settings.json
 product/v3/CLI_VERSION .context-circuit/CLI_VERSION
-product/v3/VERSION .cc/VERSION
-product/v3/skills/cc-ask/SKILL.md .cc/skills/cc-ask/SKILL.md
-product/v3/skills/cc-task/SKILL.md .cc/skills/cc-task/SKILL.md
-product/v3/skills/cc-work/SKILL.md .cc/skills/cc-work/SKILL.md
-product/v3/skills/cc-deliver/SKILL.md .cc/skills/cc-deliver/SKILL.md
-product/v3/skills/cc-direct/SKILL.md .cc/skills/cc-direct/SKILL.md
-product/v3/skills/cc-setup/SKILL.md .cc/skills/cc-setup/SKILL.md
-product/v3/skills/cc-extend/SKILL.md .cc/skills/cc-extend/SKILL.md
-product/v3/skills/cc-writing/SKILL.md .cc/skills/cc-writing/SKILL.md
-product/v3/skills/cc-writing/references/non-technical.md .cc/skills/cc-writing/references/non-technical.md
-product/v3/skills/cc-writing/references/en/language.md .cc/skills/cc-writing/references/en/language.md
-product/v3/skills/cc-writing/references/en/colleague.md .cc/skills/cc-writing/references/en/colleague.md
-product/v3/skills/cc-writing/references/en/casual.md .cc/skills/cc-writing/references/en/casual.md
-product/v3/skills/cc-writing/references/en/formal.md .cc/skills/cc-writing/references/en/formal.md
-product/v3/skills/cc-writing/references/id/language.md .cc/skills/cc-writing/references/id/language.md
-product/v3/skills/cc-writing/references/id/colleague.md .cc/skills/cc-writing/references/id/colleague.md
-product/v3/skills/cc-writing/references/id/casual.md .cc/skills/cc-writing/references/id/casual.md
-product/v3/skills/cc-writing/references/id/formal.md .cc/skills/cc-writing/references/id/formal.md
+product/v3/VERSION .context-circuit/VERSION
+product/v3/skills/cc-ask/SKILL.md .agents/skills/cc-ask/SKILL.md
+product/v3/skills/cc-task/SKILL.md .agents/skills/cc-task/SKILL.md
+product/v3/skills/cc-work/SKILL.md .agents/skills/cc-work/SKILL.md
+product/v3/skills/cc-deliver/SKILL.md .agents/skills/cc-deliver/SKILL.md
+product/v3/skills/cc-direct/SKILL.md .agents/skills/cc-direct/SKILL.md
+product/v3/skills/cc-setup/SKILL.md .agents/skills/cc-setup/SKILL.md
+product/v3/skills/cc-extend/SKILL.md .agents/skills/cc-extend/SKILL.md
+product/v3/skills/cc-writing/SKILL.md .agents/skills/cc-writing/SKILL.md
+product/v3/skills/cc-writing/references/non-technical.md .agents/skills/cc-writing/references/non-technical.md
+product/v3/skills/cc-writing/references/en/language.md .agents/skills/cc-writing/references/en/language.md
+product/v3/skills/cc-writing/references/en/colleague.md .agents/skills/cc-writing/references/en/colleague.md
+product/v3/skills/cc-writing/references/en/casual.md .agents/skills/cc-writing/references/en/casual.md
+product/v3/skills/cc-writing/references/en/formal.md .agents/skills/cc-writing/references/en/formal.md
+product/v3/skills/cc-writing/references/id/language.md .agents/skills/cc-writing/references/id/language.md
+product/v3/skills/cc-writing/references/id/colleague.md .agents/skills/cc-writing/references/id/colleague.md
+product/v3/skills/cc-writing/references/id/casual.md .agents/skills/cc-writing/references/id/casual.md
+product/v3/skills/cc-writing/references/id/formal.md .agents/skills/cc-writing/references/id/formal.md

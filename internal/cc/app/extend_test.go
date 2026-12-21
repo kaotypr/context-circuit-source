@@ -279,8 +279,8 @@ func TestAgentDispatch(t *testing.T) {
 		t.Fatalf("dispatch %+v", d)
 	}
 	has(t, d.Prompt, "# Working directory", "Task: maya/limit\nPlan: p1", "# Intent of maya/limit", "Refunds up to 5M go through.", "Branch: cc/maya/limit")
-	// sh .cc/cli on Unix, powershell … .cc\cli.ps1 on Windows.
-	has(t, d.SetupRequired, filepath.FromSlash(".cc/cli"))
+	// sh .context-circuit/cli on Unix, powershell … .context-circuit\cli.ps1 on Windows.
+	has(t, d.SetupRequired, filepath.FromSlash(".context-circuit/cli"))
 	hasNot(t, d.Prompt, ".context-circuit", "record ")
 
 	w.jsonOf(&d, "agent", "dispatch", "--host", "claude-code", "--role", "planner", "--task", "maya/limit")
@@ -326,8 +326,8 @@ func TestExtensionRolesAndOverrides(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	has(t, string(b), ".cc/cli", "--task")
-	hasNot(t, string(b), ".context-circuit")
+	has(t, string(b), ".context-circuit/cli", "--task")
+	hasNot(t, string(b), ".cc/", ".agents/skills/cc-cli")
 }
 
 func TestExtensionSkillsAreInstalled(t *testing.T) {

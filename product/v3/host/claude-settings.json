@@ -1,8 +1,8 @@
 {
   "permissions": {
     "allow": [
-      "Bash(sh .cc/cli:*)",
-      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File .cc/cli.ps1:*)"
+      "Bash(sh .context-circuit/cli:*)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File .context-circuit/cli.ps1:*)"
     ]
   }
 }

@@ -31,7 +31,7 @@ func TestTemplatePinsTheRunningCLI(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, p := range []string{".cc/CLI_VERSION", ".context-circuit/CLI_VERSION"} {
+		for _, p := range []string{".context-circuit/CLI_VERSION", ".context-circuit/CLI_VERSION"} {
 			if got := strings.TrimSpace(string(files[p])); got != want {
 				t.Errorf("CLI %s writes %s %q, want %q", version, p, got, want)
 			}
@@ -47,7 +47,7 @@ func TestInitAndMigratePinTheCandidate(t *testing.T) {
 	if code := Run(context.Background(), args, &Env{Dir: dir, Out: &out, Err: &errb, Version: "3.0.0-rc.1", ForgeExec: w.forge.exec}); code != 0 {
 		t.Fatal(errb.String())
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, ".cc", "CLI_VERSION")); strings.TrimSpace(string(b)) != "3.0.0-rc.1" {
+	if b, _ := os.ReadFile(filepath.Join(dir, ".context-circuit", "CLI_VERSION")); strings.TrimSpace(string(b)) != "3.0.0-rc.1" {
 		t.Errorf("init by a candidate pins %q", b)
 	}
 
@@ -59,7 +59,7 @@ func TestInitAndMigratePinTheCandidate(t *testing.T) {
 	if code := Run(context.Background(), []string{"--workspace", old, "migrate", "--confirm", "--author", "maya"}, &Env{Dir: old, Out: &out, Err: &errb, Version: "3.0.0-rc.1", ForgeExec: w.forge.exec}); code != 0 {
 		t.Fatal(errb.String())
 	}
-	if b, _ := os.ReadFile(filepath.Join(old, ".cc", "CLI_VERSION")); strings.TrimSpace(string(b)) != "3.0.0-rc.1" {
+	if b, _ := os.ReadFile(filepath.Join(old, ".context-circuit", "CLI_VERSION")); strings.TrimSpace(string(b)) != "3.0.0-rc.1" {
 		t.Errorf("migrate by a candidate pins %q", b)
 	}
 	if !strings.Contains(out.String(), "moves to 3.0.0-rc.1") || strings.Contains(out.String(), "names 3.0.0 to install") {
@@ -69,8 +69,8 @@ func TestInitAndMigratePinTheCandidate(t *testing.T) {
 
 func TestPinNote(t *testing.T) {
 	w := newWorld(t)
-	writeFile(t, filepath.Join(w.ws, ".cc", "CLI_VERSION"), "3.0.0-rc.1\n")
-	if _, errs, code := w.runAs("3.0.0-rc.2", "repo", "list"); code != 0 || !strings.Contains(errs, "pins CLI 3.0.0-rc.1 but 3.0.0-rc.2 is running") || !strings.Contains(errs, "sh .cc/cli") {
+	writeFile(t, filepath.Join(w.ws, ".context-circuit", "CLI_VERSION"), "3.0.0-rc.1\n")
+	if _, errs, code := w.runAs("3.0.0-rc.2", "repo", "list"); code != 0 || !strings.Contains(errs, "pins CLI 3.0.0-rc.1 but 3.0.0-rc.2 is running") || !strings.Contains(errs, "sh .context-circuit/cli") {
 		t.Errorf("another version names the pin and the launcher: %d %s", code, errs)
 	}
 	for _, v := range []string{"3.0.0-rc.1", "3.0.0-dev"} {
@@ -86,12 +86,12 @@ func TestTemplateExport(t *testing.T) {
 	if _, errs, code := w.runAs("3.0.0-rc.1", "template", "export", "--path", dir); code != 0 {
 		t.Fatal(errs)
 	}
-	for p, want := range map[string]string{".cc/CLI_VERSION": "3.0.0-rc.1", ".context-circuit/CLI_VERSION": "3.0.0-rc.1", "workspace.yaml": "version: 4", ".claude/skills/cc-task/SKILL.md": ".cc/skills/cc-task"} {
+	for p, want := range map[string]string{".context-circuit/CLI_VERSION": "3.0.0-rc.1", ".gemini/skills/cc-task/SKILL.md": ".agents/skills/cc-task", "workspace.yaml": "version: 4", ".claude/skills/cc-task/SKILL.md": ".agents/skills/cc-task"} {
 		if b, err := os.ReadFile(filepath.Join(dir, p)); err != nil || !strings.Contains(string(b), want) {
 			t.Errorf("%s: %v %q", p, err, b)
 		}
 	}
-	if st, err := os.Stat(filepath.Join(dir, ".cc", "cli")); err != nil || st.Mode()&0o100 == 0 && os.PathSeparator == '/' {
+	if st, err := os.Stat(filepath.Join(dir, ".context-circuit", "cli")); err != nil || st.Mode()&0o100 == 0 && os.PathSeparator == '/' {
 		t.Errorf("the launcher is runnable: %v", err)
 	}
 	if _, errs, code := w.runAs("3.0.0-rc.1", "template", "export", "--path", dir); code == 0 || !strings.Contains(errs, "not empty") {

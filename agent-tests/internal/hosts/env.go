@@ -21,9 +21,8 @@ var PassThroughDenied = []string{
 }
 
 // NoDesktop keeps a run off the desktop of the machine running the tests.
-// The CLI opens no password window in a remote session, and says so to the
-// agent, so SSH_CONNECTION stops `vault set --window` from showing a real
-// dialog on any system. BROWSER stops tools that honour it from opening a
+// SSH_CONNECTION makes tools that honour it treat the run as a remote session,
+// so none shows a real dialog on any system. BROWSER stops tools that honour it from opening a
 // page. The decoy directory adds stand-ins for open, xdg-open and osascript.
 var NoDesktop = map[string]string{
 	"SSH_CONNECTION": "127.0.0.1 0 127.0.0.1 0",

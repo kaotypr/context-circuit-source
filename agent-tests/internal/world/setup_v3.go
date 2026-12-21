@@ -14,7 +14,7 @@ import (
 const ProductV3 = "v3"
 
 // LauncherV3 is the workspace launcher of a 3.0 workspace, relative to it.
-const LauncherV3 = ".cc/cli"
+const LauncherV3 = ".context-circuit/cli"
 
 // PinV3 reads the 3.x CLI version the checkout's 3.0 template pins.
 func PinV3(checkout string) (string, error) {
@@ -64,8 +64,6 @@ func SetupV3(ctx context.Context, p SetupInput) (World, error) {
 			"CONTEXT_CIRCUIT_BIN_DIR": filepath.Join(run, "bin"),
 			"RUN":                     run,
 			"WS":                      ws,
-			// The vault key of the world's member, inside the run root.
-			"CC_VAULT_IDENTITY": filepath.Join(run, "setup-home", "vault.key"),
 		},
 	}
 	for _, dir := range []string{
@@ -88,7 +86,7 @@ func SetupV3(ctx context.Context, p SetupInput) (World, error) {
 	if err := WriteDecoys(decoy, decoyLog); err != nil {
 		return World{}, err
 	}
-	base := append(envBase(p, run), "CC_VAULT_IDENTITY="+w.Env["CC_VAULT_IDENTITY"])
+	base := envBase(p, run)
 	dated := append(append([]string{}, base...),
 		"GIT_AUTHOR_DATE="+fixtureAuthorDate,
 		"GIT_COMMITTER_DATE="+fixtureCommitterDate,

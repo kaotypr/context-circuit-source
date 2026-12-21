@@ -39,10 +39,14 @@ English whatever the language.
 
 ## The host constraint
 
-Hosts find skills in different folders. The shipped bodies sit in one place, and
-each host gets a small pointer generated from the skill's own name and
-description, so the pointers cannot drift from it. Two hosts read the entry
-instruction through an import in a file of their own.
+Hosts find skills in different folders. The shipped bodies sit in
+`.agents/skills/`, which Codex, Gemini CLI and Muse Code read themselves, and
+Claude Code, Cursor and Gemini CLI get a small pointer each in their own folder,
+generated from the skill's own name and description, so the pointers cannot
+drift from it. Gemini CLI prefers `.agents/skills/` when both hold a skill, so
+its pointers only make the folder discoverable. Claude Code and Gemini CLI read
+the entry instruction through an import in a file of their own; Codex, Cursor
+and Muse Code read it directly.
 
 The entry instruction has a line budget held by a test, because everything in it
 is paid for in every session.

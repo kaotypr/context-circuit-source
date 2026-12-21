@@ -15,7 +15,8 @@ all of it.
 | `knowledge/<env>/` | one difference file per task there and not yet live |
 | `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ (material for this task only; archived with it); `<member>` is who asked, not who works on it |
 | `sources/` | material for the whole workspace, `system-design/` among it; read only when named, hidden from search, files over 10 MB linked |
-| `.cc/` | shipped by the template: skills, docs, launcher, installers, CLI_VERSION |
+| `.context-circuit/` | shipped by the template: docs, launcher, installers, CLI_VERSION, MANIFEST |
+| `.agents/skills/` | the skills; `.claude/`, `.cursor/` and `.gemini/` hold pointers to them |
 | `extensions.yaml`, `roles.yaml` | optional: extra work around a stage, and the model each agent role uses |
 | `.local/` | this machine only: active member, checkouts, claims, forge cache |
 
@@ -66,19 +67,16 @@ agent roles and skills. It cannot change approval, outward actions or the ban on
 secrets, and its scripts run only after each member allows that exact version.
 Borrowed knowledge is another team's repository, read here and never written.
 
+Production notes start from what is already live: `knowledge gather` names
+the production commit of each connected repository, the agent reads the code
+there and writes the notes, and the same command stamps them with those
+commits and saves them in one commit. After that, each task's fold keeps them
+current.
+
 `upgrade` moves the workspace to a newer version in one commit on its own
-branch. `.cc/MANIFEST` records the shipped files, so a file this workspace
+branch. `.context-circuit/MANIFEST` records the shipped files, so a file this workspace
 edited is kept and named, not overwritten.
 
-Test secrets (logins, tokens, 2FA seeds) are declared per test environment in
-`workspace.yaml` and stored in `vault/<env>.age`, encrypted with age to every
-member's public key (`vault_key` in their member file). Each private key stays
-on its own machine, outside the workspace. A member types a value into a
-password window the agent opens on their computer (`vault set --window`), so
-it never enters the chat; the agent uses it through `vault run`, which
-passes it as `CC_<NAME>_<FIELD>` and masks it in the output, and reads it
-itself only where the environment sets `reveal: allow`. Production has no
-vault. For a new member the agent makes a key on their computer (`vault key`);
-`vault/<env>.keys` records who each file is encrypted to, so the next
-teammate with access is told by `status` and `check` and their agent offers to
-let them in (`vault rekey`). Nobody types a command.
+Context Circuit keeps no secrets. An environment's accounts reference says
+which test account to use, never its password; test logins live in the team's
+password manager or with an extension that holds them outside the workspace.

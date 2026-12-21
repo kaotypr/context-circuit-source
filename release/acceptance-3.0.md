@@ -18,7 +18,7 @@ what a real pipeline reports, or what a coding host does with the instructions.
 | Two accounts | One allowed to release, one not, each logged in with `gh` or `glab` on its own machine or user |
 | A real 2.6 workspace, copied | To migrate; never the original |
 | The candidate CLI and template | Built by `sh scripts/rehearse-release.sh 3.0.0-rc.1`, or the published prerelease |
-| Windows and Linux machines with a desktop | For the installer, the launcher and the password window |
+| Windows and Linux machines with a desktop | For the installer and the launcher |
 | Model budget | Agent runs spend the runner's own account; see `agent-tests/README.md` |
 
 ## Real repositories
@@ -51,9 +51,9 @@ forge's own page shows.
 | U1 | `migrate` a copy of a real 2.6 workspace with extensions, role settings and borrowed knowledge | One commit on its own branch; `check` has no refusal; open work keeps its branches |
 | U2 | Open the migrated workspace with CLI 2.6.0 | It refuses and names the pinned version |
 | U3 | Open a workspace still on 2.6 with only CLI 3.x installed | The 2.6 commands answer |
-| U4 | `upgrade` from rc.1 to rc.2 after editing one shipped skill | The edited file is kept and named; the rest is new |
+| U4 | `upgrade` from rc.1 to rc.2 after editing one shipped skill | Everything moves from `.cc/` to `.context-circuit/` and the skills into `.agents/skills/`; the edited file is kept under `.cc/` and named; `check` names any vault leftovers |
 | U5 | Install, launch and upgrade on Windows and on Linux | The same result as on macOS |
-| U6 | `vault set --window` on macOS, Windows, and Linux with zenity and with kdialog | The box comes to the front, hides the password, stores it; Cancel stores nothing |
+| U6 | Open a new workspace in Gemini CLI and in Muse Code | Each finds the eight skills and runs the launcher; Gemini CLI does not ask before `sh .context-circuit/cli` |
 
 ## Agent runs
 

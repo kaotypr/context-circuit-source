@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -20,7 +21,7 @@ func TestV3Template(t *testing.T) {
 	want := []string{"cc-ask", "cc-task", "cc-work", "cc-deliver", "cc-direct", "cc-writing", "cc-setup", "cc-extend"}
 	got := 0
 	for p := range files {
-		if strings.HasPrefix(p, ".cc/skills/") && strings.HasSuffix(p, "/SKILL.md") && strings.Count(p, "/") == 3 {
+		if strings.HasPrefix(p, ".agents/skills/") && strings.HasSuffix(p, "/SKILL.md") && strings.Count(p, "/") == 3 {
 			got++
 		}
 	}
@@ -28,8 +29,11 @@ func TestV3Template(t *testing.T) {
 		t.Errorf("%d skills, want %d", got, len(want))
 	}
 	for _, s := range want {
-		for _, host := range []string{".claude", ".agents", ".cursor"} {
-			if !strings.Contains(string(files[host+"/skills/"+s+"/SKILL.md"]), ".cc/skills/"+s+"/SKILL.md") {
+		if !strings.HasPrefix(string(files[".agents/skills/"+s+"/SKILL.md"]), "---\nname: "+s+"\n") {
+			t.Errorf("the skill %s itself is not in .agents/skills/", s)
+		}
+		for _, host := range assets.PointerHosts {
+			if !strings.Contains(string(files[host+"/skills/"+s+"/SKILL.md"]), ".agents/skills/"+s+"/SKILL.md") {
 				t.Errorf("%s has no pointer to %s", host, s)
 			}
 		}
@@ -39,10 +43,20 @@ func TestV3Template(t *testing.T) {
 			t.Errorf("%s must import AGENTS.md", p)
 		}
 	}
-	if strings.TrimSpace(string(files[".cc/CLI_VERSION"])) != "3.0.0" || strings.TrimSpace(string(files[".context-circuit/CLI_VERSION"])) != "3.0.0" {
-		t.Error("the pin is 3.0.0 in .cc/ and in the 2.x pin file, so a 2.6 CLI refuses")
+	if strings.TrimSpace(string(files[".context-circuit/CLI_VERSION"])) != "3.0.0" {
+		t.Error("the pin is 3.0.0 in .context-circuit/CLI_VERSION, which a 2.6 CLI reads too and so refuses")
 	}
-	if string(files[".cc/docs/commands.md"]) != Help() {
+	for p := range files {
+		if strings.HasPrefix(p, ".cc/") {
+			t.Errorf("%s: the template keeps its files under .context-circuit/, not .cc/", p)
+		}
+	}
+	for _, host := range []string{".claude", ".cursor", ".gemini"} {
+		if !slices.Contains(assets.PointerHosts, host) {
+			t.Errorf("%s gets no skill pointers", host)
+		}
+	}
+	if string(files[".context-circuit/docs/commands.md"]) != Help() {
 		t.Error("product/v3/docs/commands.md is out of date: regenerate it with `go run ./cmd/context-circuit help`")
 	}
 	if _, err := ParseConfigBytes(files["workspace.yaml"]); err != nil {
@@ -52,7 +66,7 @@ func TestV3Template(t *testing.T) {
 
 func TestInitWritesTheTemplate(t *testing.T) {
 	w := newWorld(t)
-	for _, p := range []string{"AGENTS.md", "GEMINI.md", ".cc/cli", ".cc/skills/cc-task/SKILL.md", ".claude/skills/cc-task/SKILL.md", ".gitignore"} {
+	for _, p := range []string{"AGENTS.md", "GEMINI.md", ".context-circuit/cli", ".agents/skills/cc-task/SKILL.md", ".claude/skills/cc-task/SKILL.md", ".gitignore"} {
 		if _, err := os.Stat(filepath.Join(w.ws, p)); err != nil {
 			t.Errorf("init did not write %s", p)
 		}
