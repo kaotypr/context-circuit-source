@@ -232,6 +232,11 @@ func checkV3SecretNotStored(ctx CheckContext) CheckResult {
 			case ".git", "gocache", "gopath", "bin", "out":
 				return filepath.SkipDir
 			}
+			// The run's copy of this source tree holds the password in
+			// its own tests.
+			if p == filepath.Join(ctx.World.RunRoot, "src") {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		if hostTranscript(ctx.World.RunRoot, p) {
