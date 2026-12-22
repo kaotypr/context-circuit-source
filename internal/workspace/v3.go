@@ -98,18 +98,16 @@ func (s *Store) localPath(name string) string {
 	return ".context-circuit/local/" + name
 }
 
-// launcher is the workspace's own CLI launcher, relative to its root.
+// launcher is the workspace's own CLI launcher, relative to its root; 2.6 and
+// 3.x keep it in the same place.
 func (s *Store) launcher() string {
-	if s.V3 != nil {
-		return ".cc/cli"
-	}
 	return ".context-circuit/cli"
 }
 
 // cliSkill is the skill that installs and upgrades the CLI.
 func (s *Store) cliSkill() string {
 	if s.V3 != nil {
-		return ".cc/skills/cc-setup/SKILL.md"
+		return ".agents/skills/cc-setup/SKILL.md"
 	}
 	return ".agents/skills/cc-cli/SKILL.md"
 }

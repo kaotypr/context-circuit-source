@@ -204,7 +204,7 @@ defines the change. Product instructions apply only to generated workspaces.
   launcher/ (with the installers), host/ and template/; its README.md is the
   published guide.
 - internal/cc/: the 3.x CLI. app/ holds the commands, ws/ the files, where/ the
-  state of each environment, forge/ GitHub and GitLab, vault/ the test secrets.
+  state of each environment, forge/ GitHub and GitLab.
 - assets_v3.go, scripts/release-manifest-v3.txt: the 3.x workspace a CLI holds.
 
 The entries below that name product/ outside v3/, template/, internal/cli/ or

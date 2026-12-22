@@ -1,7 +1,7 @@
 # Run the Context Circuit CLI this workspace pins, from the installer's version
 # store. It never installs, never reads PATH, and runs only a binary the
 # installer verified. Call it as:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File <workspace>/.cc/cli.ps1 ARGS...
+#   powershell -NoProfile -ExecutionPolicy Bypass -File <workspace>/.context-circuit/cli.ps1 ARGS...
 $ErrorActionPreference = 'Stop'
 function Refuse([string]$why) { [Console]::Error.WriteLine("refused: $why; nothing was run"); exit 1 }
 $here = (Resolve-Path -LiteralPath $PSScriptRoot).ProviderPath
@@ -21,7 +21,7 @@ $cli = Join-Path $bin ".context-circuit-versions\$pin-windows-$arch\context-circ
 $item = Get-Item -LiteralPath $cli -ErrorAction SilentlyContinue
 if (-not $item -or $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
   [Console]::Error.WriteLine("refused: this workspace pins CLI $pin, which is not installed at $cli; nothing was run.")
-  [Console]::Error.WriteLine("Install exactly $pin with $root\.cc\install.ps1 -Version $pin (see the cc-setup skill, $root\.cc\skills\cc-setup\SKILL.md), using the cli_registry in $root\workspace.yaml.")
+  [Console]::Error.WriteLine("Install exactly $pin with $root\.context-circuit\install.ps1 -Version $pin (see the cc-setup skill, $root\.agents\skills\cc-setup\SKILL.md), using the cli_registry in $root\workspace.yaml.")
   [Console]::Error.WriteLine('If it was installed with -BinDir, set CONTEXT_CIRCUIT_BIN_DIR to that directory.')
   exit 1
 }
@@ -37,7 +37,7 @@ for ($i = 0; $i -lt $args.Count; $i++) {
   if ($null -ne $value) {
     $resolved = Resolve-Path -LiteralPath $value -ErrorAction SilentlyContinue
     if (-not $resolved -or (Key $resolved.ProviderPath) -ne $rootKey) {
-      Refuse "--workspace $value is another workspace; run its own .cc\cli.ps1"
+      Refuse "--workspace $value is another workspace; run its own .context-circuit\cli.ps1"
     }
   }
 }

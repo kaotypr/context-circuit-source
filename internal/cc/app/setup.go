@@ -3,6 +3,8 @@ package app
 import (
 	"errors"
 	"fmt"
+	"html"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -111,6 +113,11 @@ func initCmd(c *ctx, args []string) (*Result, error) {
 			return nil, err
 		}
 	}
+	if _, err := os.Stat(filepath.Join(root, "README.md")); errors.Is(err, os.ErrNotExist) {
+		if err := ws.WriteFile(filepath.Join(root, "README.md"), []byte(frontPage(root, *name, *purpose))); err != nil {
+			return nil, err
+		}
+	}
 	local, _ := ws.ReadLocal(root)
 	local.Member = *member
 	if err := local.Save(); err != nil {
@@ -146,7 +153,7 @@ func untrackedInitFiles(c *ctx) []string {
 	if err != nil {
 		return nil
 	}
-	wrote := map[string]bool{"workspace.yaml": true}
+	wrote := map[string]bool{"workspace.yaml": true, "README.md": true}
 	for p := range seedFiles() {
 		wrote[p] = true
 	}
@@ -163,6 +170,56 @@ func untrackedInitFiles(c *ctx) []string {
 	}
 	sort.Strings(paths)
 	return paths
+}
+
+// frontPage is the README.md init gives a workspace that has none: whose
+// workspace it is, the versions it received, and the template's license. A
+// workspace made with tembiter starts without one, because the template
+// repository keeps its own front page out of the archive tembiter copies.
+func frontPage(root, name, purpose string) string {
+	stamp := func(p string) string {
+		b, err := os.ReadFile(filepath.Join(root, ".context-circuit", p))
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(b))
+	}
+	var badges []string
+	for _, b := range []struct{ alt, label, version string }{
+		{"Workspace template version", "workspace", stamp("VERSION")},
+		{"CLI version", "cli", stamp("CLI_VERSION")},
+	} {
+		if b.version != "" {
+			badges = append(badges, fmt.Sprintf(`  <img alt="%s" src="https://img.shields.io/static/v1?label=%s&message=v%s&color=1f6feb">`, b.alt, b.label, url.QueryEscape(b.version)))
+		}
+	}
+	badges = append(badges, `  <img alt="License" src="https://img.shields.io/badge/license-0BSD-2f855a">`)
+	return fmt.Sprintf(`<h1 align="center">%s</h1>
+
+<p align="center">
+%s
+</p>
+
+<p align="center"><strong>%s</strong></p>
+
+This is a **Context Circuit workspace**: the shared place this project keeps
+what is live in each environment, the tasks people asked for, and how each one
+moves from a request to running in production. The code lives in its own
+repositories; this one holds the knowledge and the records, as Markdown and
+YAML in Git.
+
+Open this folder in your coding agent (Claude Code, Codex, Cursor, Antigravity
+or Muse Code) and ask in plain words:
+
+`+"```"+`text
+Set me up in this workspace. I am <your name>.
+What is live in production?
+`+"```"+`
+
+The agent reads `+"`AGENTS.md`"+`, and `+"`.context-circuit/docs/`"+` explains the model and
+lists every command. The files Context Circuit shipped are under the 0BSD
+license; what this workspace holds is the project's own.
+`, html.EscapeString(name), strings.Join(badges, "\n"), html.EscapeString(purpose))
 }
 
 // sourcesReadme is the seeded sources/README.md: what belongs here, what
@@ -232,9 +289,6 @@ func join(c *ctx, args []string) (*Result, error) {
 	}
 	r.Say("You are now %s on this machine. Code repositories are not cloned now; each is cloned when a task needs it.", m.Name)
 	r.Data = m
-	if line := vaultKeyLine(c, m); line != "" {
-		r.Say("%s", line)
-	}
 	if line := extensionSyncLine(carryExtensionCache(c.w.Root)); line != "" {
 		r.Say("%s", line)
 	}
@@ -911,22 +965,4 @@ func joinNext(c *ctx) *Next {
 		n.Options = append(n.Options, Option{Label: label, Covers: "join " + id})
 	}
 	return n
-}
-
-// vaultKeyLine says when a joining member needs a vault key on this computer.
-func vaultKeyLine(c *ctx, m ws.Member) string {
-	has := false
-	for _, e := range c.w.Config.TestEnvs() {
-		if len(e.Vault) > 0 {
-			has = true
-		}
-	}
-	if !has {
-		return ""
-	}
-	id, _, err := vaultIdentity(c)
-	if err == nil && id != nil && id.Recipient().String() == m.VaultKey {
-		return ""
-	}
-	return "This workspace has test secrets. To use them, this computer needs a vault key: offer to make one (vault key, which shows no secret), then a teammate who can open them lets you in."
 }

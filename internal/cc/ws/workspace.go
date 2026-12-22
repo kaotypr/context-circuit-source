@@ -129,9 +129,10 @@ type Member struct {
 	Save *bool `yaml:"save,omitempty" json:"save,omitempty"`
 	// Logins are the member's own forge logins, read from gh or glab at join.
 	Logins map[string]string `yaml:"logins,omitempty" json:"logins,omitempty"`
-	// VaultKey is the member's public age key. The workspace vault is
-	// encrypted to every member who has one.
-	VaultKey string `yaml:"vault_key,omitempty" json:"vault_key,omitempty"`
+	// OldVaultKey is the public key 3.0.0-rc.1 kept for its test-secret
+	// vault, which Context Circuit no longer has. It is read so such a member
+	// file still opens, and check names it for removal.
+	OldVaultKey string `yaml:"vault_key,omitempty" json:"-"`
 }
 
 // NonTechnical reports the non-technical tone preset.

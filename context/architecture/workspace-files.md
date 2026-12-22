@@ -8,13 +8,14 @@ the files is whether they travel with the project or belong to one machine.
 | Shared, committed | Holds |
 | --- | --- |
 | Workspace file | Repositories and their services, environments, who may release, team descriptions, borrowed knowledge, schema 4 |
-| Member files, one each | Language, tone, roles, teams, sharing, forge login, public vault key |
+| Member files, one each | Language, tone, roles, teams, sharing, forge login |
 | Tasks, one folder each | See [tasks and their plans](../domains/tasks-and-plans.md) |
 | Knowledge, one folder per environment | See [knowledge by environment](../domains/knowledge-notes.md) |
-| Vault, one file per test environment | See [test secrets](../domains/vault.md) |
 | Workspace sources | Passive material for the whole workspace, system designs among it |
 | Extensions list and role settings | Present when used |
-| The shipped folder | Skills, docs, launcher, installers, the pinned version and the manifest of shipped files |
+| The shipped folder | Docs, launcher, installers, the pinned version and the manifest of shipped files |
+| The shared skills folder | The shipped skills; Claude Code and Cursor get pointers to them in their own folders |
+| Front page | Written once by init: the workspace's name, purpose, versions and license |
 
 | Local, ignored | Holds |
 | --- | --- |
@@ -25,8 +26,9 @@ the files is whether they travel with the project or belong to one machine.
 One file per member, and one folder per task, is a merge decision: two people
 working at once edit different files, so the shared main rarely conflicts.
 
-Vault private keys are not in either table. They live outside the workspace, so
-no ignore rule stands between a key and a commit.
+No secret is in either table. Context Circuit keeps none: test logins live in a
+team's password manager or with an extension that holds them outside the
+workspace. 3.0.0-rc.1 had a vault; check names what it left behind.
 
 ## Sources are passive at two levels
 

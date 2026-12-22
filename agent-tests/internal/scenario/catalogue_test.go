@@ -253,8 +253,8 @@ func TestCatalogueV3(t *testing.T) {
 			}
 		}
 		for _, s := range sc.Setup {
-			if strings.Contains(s, ".context-circuit/cli") {
-				t.Fatalf("%s setup uses the 2.6 launcher", sc.ID)
+			if strings.Contains(s, ".cc/cli") {
+				t.Fatalf("%s setup uses the 3.0.0-rc.1 launcher under .cc/", sc.ID)
 			}
 		}
 	}

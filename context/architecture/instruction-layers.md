@@ -39,10 +39,12 @@ English whatever the language.
 
 ## The host constraint
 
-Hosts find skills in different folders. The shipped bodies sit in one place, and
-each host gets a small pointer generated from the skill's own name and
-description, so the pointers cannot drift from it. Two hosts read the entry
-instruction through an import in a file of their own.
+Hosts find skills in different folders. The shipped bodies sit in
+`.agents/skills/`, which Codex, Antigravity and Muse Code read themselves, and
+Claude Code and Cursor get a small pointer each in their own folder, generated
+from the skill's own name and description, so the pointers cannot drift from
+it. Claude Code reads the entry instruction through an import in a file of its
+own; Codex, Cursor, Antigravity and Muse Code read it directly.
 
 The entry instruction has a line budget held by a test, because everything in it
 is paid for in every session.

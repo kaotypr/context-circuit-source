@@ -11,7 +11,7 @@ general knowledge where a note may say otherwise.
 
 1. Pick the environment from the person's words; default production. "What's
    different in staging?" is staging.
-2. Run `sh .cc/cli ask --env ENV --query "WORDS" --json`. It selects; it
+2. Run `sh .context-circuit/cli ask --env ENV --query "WORDS" --json`. It selects; it
    writes no prose. It needs only files and Git, so it works in a session
    that cannot install the CLI: then read `knowledge/production/` and the
    tasks' `knowledge.md` yourself and say that where things are was not read.

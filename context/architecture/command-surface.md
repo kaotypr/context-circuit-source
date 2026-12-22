@@ -16,7 +16,7 @@ Commands are grouped by the moment in a conversation that needs them:
 | Plan and work | `task plan`, `order`, `start`, `report`, `overlaps`, `claim`, `drive`, `knowledge` |
 | Deliver and check | `task where`, `deliver`, `replay`, `confirm`, `evidence`, `land`, `fold` |
 | End | `task cancel`, `undo`, `close`, `drop`, `archive`; `clean` |
-| Set up | `init`, `member`, `repo`, `env`, `release`, `borrow`, `vault`, `agent`, `extension` |
+| Set up | `init`, `member`, `repo`, `env`, `release`, `borrow`, `knowledge gather`, `agent`, `extension` |
 | Versions | `upgrade`, `migrate`, `version` |
 
 Global flags go before the command or after it, because a caller adding one to a

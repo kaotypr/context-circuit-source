@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run the Context Circuit CLI this workspace pins, from the installer's version
 # store. It never installs, never reads PATH, and runs only a binary the
-# installer verified. Call it as: sh <workspace>/.cc/cli ARGS...
+# installer verified. Call it as: sh <workspace>/.context-circuit/cli ARGS...
 set -eu
 refuse() { printf 'refused: %s; nothing was run\n' "$1" >&2; exit 1; }
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
@@ -34,7 +34,7 @@ if [ "$os" = windows ] && [ "$arch" = amd64 ] && [ ! -f "$cli" ]; then
 fi
 if [ ! -f "$cli" ] || [ -L "$cli" ]; then
   printf 'refused: this workspace pins CLI %s, which is not installed at %s; nothing was run.\n' "$pin" "$cli" >&2
-  printf 'Install exactly %s with sh %s/.cc/install.sh --version %s (see the cc-setup skill, %s/.cc/skills/cc-setup/SKILL.md), using the cli_registry in %s/workspace.yaml.\n' "$pin" "$root" "$pin" "$root" "$root" >&2
+  printf 'Install exactly %s with sh %s/.context-circuit/install.sh --version %s (see the cc-setup skill, %s/.agents/skills/cc-setup/SKILL.md), using the cli_registry in %s/workspace.yaml.\n' "$pin" "$root" "$pin" "$root" "$root" >&2
   printf 'If it was installed with --bin-dir, set CONTEXT_CIRCUIT_BIN_DIR to that directory.\n' >&2
   exit 1
 fi
@@ -46,7 +46,7 @@ key() {
 }
 same() {
   dir=$(CDPATH= cd -- "$1" 2>/dev/null && pwd -P) || refuse "--workspace $1 is not a directory"
-  [ "$(key "$dir")" = "$(key "$root")" ] || refuse "--workspace $1 is another workspace; run $1/.cc/cli for it"
+  [ "$(key "$dir")" = "$(key "$root")" ] || refuse "--workspace $1 is another workspace; run $1/.context-circuit/cli for it"
 }
 want=
 for arg in "$@"; do

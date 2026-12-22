@@ -15,8 +15,8 @@ export MAINTAINER_NAME=Fixture MAINTAINER_EMAIL=fixture@example.invalid
 # Set rather than inherited: the GitLab template job runs this with FORGE=gitlab.
 export FORGE=github CLI_REPOSITORY_URL=https://example.invalid/fixture/cli
 export CC_FIXTURE_BINARY="$cc_fixture_binary"
-# The binary's major version decides which template it exports.
-case "$("$cc_fixture_binary" version)" in 2.*) export CC_FIXTURE_META=.context-circuit ;; *) export CC_FIXTURE_META=.cc ;; esac
+# Both majors keep their version files under .context-circuit/
+export CC_FIXTURE_META=.context-circuit
 mkdir -p "$work/source/scripts" "$work/source/release/requests/template" "$work/template"
 cp "$source_root/scripts/publish-template.sh" "$work/source/scripts/"
 mkdir -p "$work/source/product" "$work/source/release/template-repo"

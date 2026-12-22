@@ -50,7 +50,7 @@ task knowledge --task TASK   stamp knowledge.md as checked against the task bran
 
 env list                     the environments, each with its branches, deploy job, gate and try address
 env add NAME --branch BRANCH [--deploy JOB] [--try URL] [--accounts REF] [--merge agent|person] declare a test environment
-env set NAME [--branch B] [--branch-for REPO=B] [--release PATTERN] [--deploy JOB] [--deploy-for REPO=JOB] [--after ENV|--no-after] [--merge agent|person] [--try URL] [--accounts REF] [--reveal allow|never] [--exclude REPO] change an environment
+env set NAME [--branch B] [--branch-for REPO=B] [--release PATTERN] [--deploy JOB] [--deploy-for REPO=JOB] [--after ENV|--no-after] [--merge agent|person] [--try URL] [--accounts REF] [--exclude REPO] change an environment
 env remove NAME              remove a test environment
 env check                    refuse a broken environment file, and test that gh or glab can read each repository
 
@@ -66,6 +66,8 @@ extension override --id ID (--allow NAME [--rounds N] | --revoke NAME) on the pe
 extension hooks --stage STAGE --when before|after [--task TASK [--plan PLAN]] [--repo REPO] [--confirm ID] what extensions add at a point: instructions to follow, and its allowed scripts run
 
 ask [--query TEXT] [--env ENV] select the production notes, the environment's changes backed by Git, and borrowed knowledge for a question (writes no prose)
+
+knowledge gather --repo ID ... [--note PATH ...] gather production notes from what is live in connected repositories: without --note, the production commit to read in each; with --note, after the agent wrote those notes, stamp each with it and save them in one commit
 
 check                        report every finding, each with what settles it
 
@@ -99,16 +101,6 @@ status                       your tasks first, then the plans you drive in teamm
 template export --path NEW_DIRECTORY write the blank workspace files this CLI holds, for a release
 
 upgrade [--to VERSION] [--confirm] [--author MEMBER] preview, then make one commit on its own branch moving the workspace to this CLI's version (or --to): a 2.6 workspace is migrated, a 3.x one gets the new template files and pin
-
-vault key [--replace]        make this machine's vault key and put its public half in your member file
-vault declare ENV NAME --kind login|token|value --for TEXT declare a test secret an environment needs (name only, never the value)
-vault set ENV NAME [--field F] [--window] store a value, encrypted to every member: with --window the member types it into a password box that opens on this computer; without it, it is read from standard input
-vault list [--env ENV]       the declared test secrets and which have values; never the values
-vault run --env ENV [--task T] [--only NAME,...] -- COMMAND... run a command with the secrets as CC_<NAME>_<FIELD> variables, values masked in its output
-vault otp ENV NAME [--task T] the current 2FA code for a login with a totp seed
-vault reveal ENV NAME [--field F] [--task T] print one value, only where the environment sets reveal: allow
-vault remove ENV NAME [--undeclare] delete a stored value, and with --undeclare the declaration too
-vault rekey                  re-encrypt every vault file to the members who have keys now
 
 The CLI never calls a model, never commits or pushes in a code repository,
 never opens, merges or closes a request, and never deploys. The only push it

@@ -471,10 +471,6 @@ Every finding names what settles it: a command to run, an edit to make, or a
 decision that is yours. It is a report, not a gate — nothing waits on it and it
 blocks nothing.
 
-<p align="center">
-  <img src="assets/readme/knowledge-circuit.webp" alt="The project learns from every change" width="840">
-</p>
-
 For the behavior behind these conversations, including the division between the
 coding agent and CLI, read [How Context Circuit works](.context-circuit/docs/how-it-works.md).
 

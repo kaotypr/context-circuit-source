@@ -149,29 +149,11 @@ type Environment struct {
 	Accounts string            `yaml:"accounts,omitempty" json:"accounts,omitempty"`
 	// Exclude lists repositories (or repo/service) that cannot reach here.
 	Exclude []string `yaml:"exclude,omitempty" json:"exclude,omitempty"`
-	// Vault declares the test secrets this environment needs. Only names,
-	// kinds and purposes live here; the values live encrypted in
-	// vault/<env>.age.
-	Vault map[string]VaultEntry `yaml:"vault,omitempty" json:"vault,omitempty"`
-	// Reveal allow is the standing consent for the agent to read a vault
-	// value itself (to type a password into a browser). Absent means never.
-	Reveal string `yaml:"reveal,omitempty" json:"reveal,omitempty"`
-}
-
-// VaultEntry is one declared test secret.
-type VaultEntry struct {
-	// Kind is login (user, password, optional totp), token or value.
-	Kind string `yaml:"kind" json:"kind"`
-	// For says what the account or secret is for.
-	For string `yaml:"for,omitempty" json:"for,omitempty"`
-}
-
-// VaultFields are the fields each kind of entry holds; the first is required
-// and the ones after it are optional only for login's totp.
-var VaultFields = map[string][]string{
-	"login": {"user", "password", "totp"},
-	"token": {"token"},
-	"value": {"value"},
+	// OldVault and OldReveal are what 3.0.0-rc.1 kept for its test-secret
+	// vault, which Context Circuit no longer has. They are read so such a
+	// workspace still opens, and check names them for removal.
+	OldVault  any `yaml:"vault,omitempty" json:"-"`
+	OldReveal any `yaml:"reveal,omitempty" json:"-"`
 }
 
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
@@ -456,23 +438,6 @@ func (c *Config) Validate() []string {
 		}
 		if e.Merge != "" && e.Merge != "agent" && e.Merge != "person" {
 			p = append(p, fmt.Sprintf("%s: merge must be agent or person", e.Name))
-		}
-		if e.Name == Production && len(e.Vault) > 0 {
-			p = append(p, "production cannot have a vault; test secrets belong to test environments only")
-		}
-		if e.Name == Production && e.Reveal != "" {
-			p = append(p, "production cannot set reveal")
-		}
-		if e.Reveal != "" && e.Reveal != "allow" {
-			p = append(p, fmt.Sprintf("%s: reveal may only be allow", e.Name))
-		}
-		for _, name := range sortedKeys(e.Vault) {
-			if err := ValidID("vault entry", name); err != nil {
-				p = append(p, fmt.Sprintf("%s: %v", e.Name, err))
-			}
-			if _, ok := VaultFields[e.Vault[name].Kind]; !ok {
-				p = append(p, fmt.Sprintf("%s: vault entry %s: kind must be login, token or value", e.Name, name))
-			}
 		}
 		if e.Release != "" {
 			if _, err := filepath.Match(e.Release, "x"); err != nil {

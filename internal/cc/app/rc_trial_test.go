@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/kaotypr/context-circuit-source/internal/cc/vault"
 )
 
 // Found in the 3.0 release-candidate trial run.
@@ -46,38 +44,6 @@ func TestSyncFastForwardsPastUntrackedFiles(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(w.ws, "notes.md")); err != nil {
 		t.Fatal("sync did not bring main up to date")
 	}
-}
-
-// A rekey reads the team's member list, not this machine's old copy: a member
-// who just added a key elsewhere is let in.
-func TestRekeyReachesAKeyAddedElsewhere(t *testing.T) {
-	w := newWorld(t)
-	t.Setenv("CC_VAULT_IDENTITY", filepath.Join(w.dir, "maya.key"))
-	w.ok("env", "add", "staging", "--branch", "staging")
-	w.ok("vault", "declare", "staging", "api", "--kind", "token", "--for", "the staging API")
-	w.ok("vault", "key")
-	if out, errs, code := w.runIn("tok-1234567\n", "vault", "set", "staging", "api"); code != 0 {
-		t.Fatal(out + errs)
-	}
-	team := teamOrigin(t, w)
-	lee, _, err := vault.EnsureIdentity(filepath.Join(w.dir, "lee.key"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	os.WriteFile(filepath.Join(team, "members", "lee.yaml"), []byte("name: Lee\nvault_key: "+lee.Recipient().String()+"\n"), 0o644)
-	git(t, team, "add", "members/lee.yaml")
-	git(t, team, "commit", "--quiet", "-m", "lee's key")
-	git(t, team, "push", "--quiet", "origin", "main")
-	has(t, w.ok("vault", "rekey"), "2 member key(s)")
-	if _, err := vault.Open(filepath.Join(w.ws, "vault", "staging.age"), lee); err != nil {
-		t.Fatalf("lee still cannot open it: %v", err)
-	}
-	// A list that cannot be brought up to date is refused, not encrypted to.
-	git(t, team, "pull", "--quiet", "--ff-only")
-	git(t, team, "commit", "--quiet", "--allow-empty", "-m", "more")
-	git(t, team, "push", "--quiet", "origin", "main")
-	git(t, w.ws, "commit", "--quiet", "--allow-empty", "-m", "diverged")
-	has(t, w.fail("vault", "rekey"), "nothing was re-encrypted", "sync")
 }
 
 // A closed task is listed with --archived but never offered to continue.
@@ -141,4 +107,20 @@ func TestGeminiGetsAPlainBrief(t *testing.T) {
 	if d.Host != "gemini" || d.Installed || d.Setup != "" {
 		t.Fatalf("%+v", d)
 	}
+}
+
+// What 3.0.0-rc.1's test-secret vault left behind still opens, and check
+// names each piece for removal.
+func TestCheckNamesTheOldVault(t *testing.T) {
+	w := newWorld(t)
+	w.ok("env", "add", "staging", "--branch", "staging")
+	cfg := readFile(t, filepath.Join(w.ws, "workspace.yaml"))
+	cfg = strings.Replace(cfg, "  staging:\n", "  staging:\n    vault:\n      api:\n        kind: token\n    reveal: allow\n", 1)
+	w.write("workspace.yaml", cfg)
+	member := readFile(t, filepath.Join(w.ws, "members", "maya.yaml"))
+	w.write("members/maya.yaml", member+"vault_key: age1example\n")
+	w.write("vault/staging.age", "x")
+	out := w.ok("check")
+	has(t, out, "staging still declares vault or reveal", "members/maya.yaml", "still holds a vault_key", "vault/", "no longer keeps test secrets")
+	hasNot(t, w.ok("help"), "vault")
 }

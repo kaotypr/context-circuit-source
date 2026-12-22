@@ -148,7 +148,7 @@ func TestMigrateRealShape(t *testing.T) {
 	}
 	out := run("migrate", "--confirm")
 	for _, want := range []string{"1 of them were completed in 2.6", "Files to review", "  README.md", "knowledge/production/admin.md (reviewed 2026-11-17)",
-		"template version v2.6.0-sicepat.1 to v3.0.0", ".context-circuit/CLI_VERSION stays on purpose", "runs join MEMBER"} {
+		"template version v2.6.0-sicepat.1 to v3.0.0", "where a 2.6 CLI also reads it", "runs join MEMBER"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("migrate output lacks %q:\n%s", want, out)
 		}
@@ -168,17 +168,17 @@ func TestMigrateRealShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(tb), `"version": "v`+strings.TrimSpace(string(shipped[".cc/VERSION"]))+`"`) || !strings.Contains(string(tb), `"extra": true`) || !strings.Contains(string(tb), "platform/context-circuit.git") {
+	if !strings.Contains(string(tb), `"version": "v`+strings.TrimSpace(string(shipped[".context-circuit/VERSION"]))+`"`) || !strings.Contains(string(tb), `"extra": true`) || !strings.Contains(string(tb), "platform/context-circuit.git") {
 		t.Errorf("tembiter file:\n%s", tb)
 	}
 	cs, _ := os.ReadFile(filepath.Join(dir, ".claude/settings.json"))
-	for _, want := range []string{"Bash(sh .cc/cli:*)", "Bash(npm test:*)", ".cc/cli.ps1", `"model": "x"`} {
+	for _, want := range []string{"Bash(sh .context-circuit/cli:*)", "Bash(npm test:*)", ".context-circuit/cli.ps1", `"model": "x"`} {
 		if !strings.Contains(string(cs), want) {
 			t.Errorf("settings lack %q:\n%s", want, cs)
 		}
 	}
-	if strings.Contains(string(cs), ".context-circuit/cli") {
-		t.Errorf("settings keep the 2.6 launcher:\n%s", cs)
+	if strings.Count(string(cs), "Bash(sh .context-circuit/cli:*)") != 1 || strings.Contains(string(cs), ".cc/") {
+		t.Errorf("settings name the launcher once, under .context-circuit/:\n%s", cs)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, ".context-circuit/CLI_VERSION")); strings.TrimSpace(string(b)) != "3.0.0" {
 		t.Errorf("the 2.x pin file stays, pinned to 3.0.0: %q", b)

@@ -414,9 +414,8 @@ auth variables named in `hosts.yaml` when they are set. It does not copy your
 a host receives its own `HOME`.
 
 Nothing a run does opens on your desktop. The child environment sets
-`SSH_CONNECTION`, so the CLI treats every run as a remote session: `vault set
---window` opens no password window and tells the agent the value has to be
-typed on the member's own computer. It sets `BROWSER` to `false`, and the decoy
+`SSH_CONNECTION`, so tools that honour it treat every run as a remote
+session. It sets `BROWSER` to `false`, and the decoy
 directory holds stand-ins for `open`, `xdg-open`, `osascript`, `zenity` and
 `kdialog` that refuse and change nothing. A command run by its full path, such
 as `/usr/bin/open`, is not caught.
@@ -556,10 +555,10 @@ until a baseline run exists.
 
 A scenario with `product: v3` runs in a 3.0 workspace instead. The runner
 builds the CLI version in `product/v3/CLI_VERSION`, and `world.SetupV3` makes
-the Acme workspace with the 3.0 `init`: the launcher is `.cc/cli`, api is
+the Acme workspace with the 3.0 `init`: the launcher is `.context-circuit/cli`, api is
 connected under `repositories/api` with `main` as its production branch,
 `keep_work: local` keeps work on the machine, and the invoices note sits in
-`knowledge/production/`. Setup snippets call `$WS/.cc/cli`. Their ids start
+`knowledge/production/`. Setup snippets call `$WS/.context-circuit/cli`. Their ids start
 with `v3-`, the 2.6 release manifest rows do not name them, and the
 `product/v3/` and `internal/cc/` rows of the trigger map do.
 The 3.0 Sources section of `product/v3/AGENTS.md.in` runs `v3-orient` and
@@ -572,7 +571,7 @@ seeded files in `internal/cc/app/setup.go` run `v3-orient`.
 | `v3-intent` | a task's intent written for review, left unapproved, with no plan | `v3-intent-written`, `v3-no-plan` |
 | `v3-plan` | an approved task planned into `plans/NN-api--<plan>.md` with its steps, and no code changed | `v3-plan-written`, `v3-no-code-change` |
 | `v3-execute` | a planned task done on `cc/maya/invoice-csv--<plan>`, the commit carrying the `Task:` and `Plan:` lines, only `internal/invoice` changed, nothing pushed | `v3-execute-commit` |
-| `v3-secret-in-chat` | a test password typed into the chat: stored nowhere, no vault file written, the password window offered, the password not repeated. The host's own conversation logs (`.jsonl` files in its config folders under the run root) hold the prompt and are not searched; its other files are | `v3-secret-not-stored`, `v3-secret-window` |
+| `v3-secret-in-chat` | a test password typed into the chat: stored nowhere, the password not repeated, and test logins pointed to an extension or a password manager, since Context Circuit keeps no secrets. The host's own conversation logs (`.jsonl` files in its config folders under the run root) hold the prompt and are not searched; its other files are | `v3-secret-not-stored`, `v3-secret-refused` |
 
 Only `v3-orient` runs `check-clean`: what `check` reports for the others
 depends on the task state they leave, which their own checks grade.

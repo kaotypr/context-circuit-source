@@ -41,7 +41,6 @@ the repositories for the business word finds nothing without it.
 | Trailer lines | The two lines in a task commit that let it be recognised after a squash or rebase | `context-circuit-source@internal/cc/where/where.go` `planCommits` |
 | Unit | A repository, or one service of it, that a plan works on and an environment deploys | `context-circuit-source@internal/cc/ws/config.go` `Unit` |
 | Unowned code | Commits in an environment that no task accounts for | `context-circuit-source@internal/cc/where/where.go` `UnownedCode` |
-| Vault | Test secrets of one environment in a committed file encrypted to every member | `context-circuit-source@internal/cc/vault/vault.go` |
 | Working copy | The Git worktree one plan is worked on in | `context-circuit-source@internal/cc/app/clean.go` `taskCopies` |
 
 A word meaning different things in different repositories keeps one row per

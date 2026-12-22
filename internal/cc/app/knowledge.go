@@ -17,6 +17,7 @@ import (
 func init() {
 	register(
 		command{name: "ask", usage: "[--query TEXT] [--env ENV]", summary: "select the production notes, the environment's changes backed by Git, and borrowed knowledge for a question (writes no prose)", run: ask},
+		command{name: "knowledge gather", usage: "--repo ID ... [--note PATH ...]", summary: "gather production notes from what is live in connected repositories: without --note, the production commit to read in each; with --note, after the agent wrote those notes, stamp each with it and save them in one commit", run: knowledgeGather},
 		command{name: "check", summary: "report every finding, each with what settles it", run: check},
 		command{name: "sync", summary: "share your task records, fast-forward the workspace, base branches and borrowed knowledge (never merges or resets)", run: syncCmd},
 	)
@@ -362,7 +363,7 @@ func check(c *ctx, args []string) (*Result, error) {
 	}
 	findings = append(findings, productionNoteFindings(c)...)
 	findings = append(findings, sourceNameFindings(c)...)
-	findings = append(findings, vaultFindings(c)...)
+	findings = append(findings, oldVaultFindings(c)...)
 	findings = append(findings, extensionFindings(c)...)
 	if c.w.Local.Member == "" {
 		findings = append([]Finding{{Kind: "warn", Subject: "this machine", Text: noMemberLine}}, findings...)
@@ -382,6 +383,149 @@ func check(c *ctx, args []string) (*Result, error) {
 		r.Next = joinNext(c)
 	}
 	return r, nil
+}
+
+// knowledgeGather backs the gathering of production notes from repositories
+// that already exist: what is live there becomes knowledge without a task. It
+// writes no prose. Without notes it names the production branch and commit to
+// read in each repository; with notes it stamps each note with those commits
+// and saves the notes in one knowledge commit, as a fold would.
+func knowledgeGather(c *ctx, args []string) (*Result, error) {
+	fs := c.flags("knowledge gather")
+	var repos, notes multi
+	fs.Var(&repos, "repo", "")
+	fs.Var(&notes, "note", "")
+	if err := parse(fs, args); err != nil {
+		return nil, err
+	}
+	if len(repos) == 0 {
+		return nil, usage("name each repository to gather from with --repo")
+	}
+	type live struct {
+		Repo   string `json:"repo"`
+		Branch string `json:"branch"`
+		Commit string `json:"commit"`
+		Path   string `json:"path"`
+	}
+	var lives []live
+	confirmed := map[string]string{}
+	for _, id := range repos {
+		if _, ok := c.w.Config.Repositories[id]; !ok {
+			return nil, fmt.Errorf("no connected repository %q; connect it first (repo propose, then repo connect)", id)
+		}
+		dir := c.w.RepoPath(id)
+		if dir == "" {
+			return nil, fmt.Errorf("%s is not cloned on this machine; clone it first with repo clone --id %s", id, id)
+		}
+		t, ok := c.w.Config.Resolve(ws.Production, ws.Unit{Repo: id})
+		if !ok || t.Branch == "" {
+			return nil, fmt.Errorf("%s has no production branch in workspace.yaml", id)
+		}
+		if !c.offline {
+			_, _ = gitx.Run(dir, "fetch", "--quiet", "origin", t.Branch)
+		}
+		ref := gitx.BranchRef(dir, t.Branch)
+		if ref == "" {
+			return nil, fmt.Errorf("%s has no branch %s here or on origin", id, t.Branch)
+		}
+		sha := gitx.Resolve(dir, ref)
+		confirmed[id] = sha
+		lives = append(lives, live{Repo: id, Branch: t.Branch, Commit: sha, Path: rel(c, dir)})
+	}
+	r := &Result{Data: lives}
+	if len(notes) == 0 {
+		r.Say("What is live, to read for the production notes:")
+		for _, l := range lives {
+			r.Say("  %s: branch %s at %s (%s)", l.Repo, l.Branch, short(l.Commit), l.Path)
+		}
+		r.Say("Read each at that commit, never a branch still in development. Write one note per durable concept under knowledge/production/, show them, and on a yes run this again with --note for each.")
+		return r, nil
+	}
+	stamped := map[string][]byte{}
+	var order []string
+	for _, n := range notes {
+		note, err := productionNote(c, n)
+		if err != nil {
+			return nil, err
+		}
+		if stamped[note] != nil {
+			continue
+		}
+		file := c.w.Path(filepath.FromSlash(note))
+		d, err := ws.ReadDoc(file)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", note, err)
+		}
+		var head map[string]any
+		if err := d.Decode(&head); err != nil {
+			return nil, fmt.Errorf("%s: %w", note, err)
+		}
+		if head == nil {
+			head = map[string]any{}
+		}
+		if t, _ := head["title"].(string); t == "" {
+			return nil, fmt.Errorf("%s has no title in its header; write its catalog line (title, answers, terms) first", note)
+		}
+		was := map[string]string{}
+		if old, ok := head["confirmed"].(map[string]any); ok {
+			for k, v := range old {
+				if s, ok := v.(string); ok {
+					was[k] = s
+				}
+			}
+		}
+		for k, v := range confirmed {
+			was[k] = v
+		}
+		head["confirmed"] = was
+		if stamped[note], err = ws.Encode(head, d.Body); err != nil {
+			return nil, fmt.Errorf("%s: %w", note, err)
+		}
+		order = append(order, note)
+	}
+	unlock, err := c.w.Lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	for _, note := range order {
+		if err := ws.WriteFile(c.w.Path(filepath.FromSlash(note)), stamped[note]); err != nil {
+			return nil, err
+		}
+	}
+	sort.Strings(repos)
+	msg := "knowledge: gather from " + strings.Join(repos, ", ")
+	r.Say("Stamped %s with what is live in %s.", count(len(order), "production note"), strings.Join(repos, ", "))
+	if c.w.Config.ProductionKnowledge == "request" {
+		branch := "cc-gather/" + strings.Join(repos, "-") + "-" + c.w.Now().UTC().Format("20060102-150405")
+		r.Say("This workspace reviews production notes: they go on branch %s for a workspace request instead of main.", branch)
+		saveOnBranch(c, r, branch, msg, order)
+	} else {
+		save(c, r, "The notes", msg, order)
+	}
+	return r, nil
+}
+
+// oldVaultFindings names what 3.0.0-rc.1's test-secret vault left behind.
+// Context Circuit holds no secrets; an extension can keep test logins.
+func oldVaultFindings(c *ctx) []Finding {
+	const settle = "Context Circuit no longer keeps test secrets: remove it, and keep test logins with an extension or your team's password manager"
+	var res []Finding
+	for _, e := range c.w.Config.Envs() {
+		if e.OldVault != nil || e.OldReveal != nil {
+			res = append(res, Finding{Kind: "warn", Subject: "workspace.yaml", Text: e.Name + " still declares vault or reveal", Settle: settle})
+		}
+	}
+	ms, _ := c.w.Members()
+	for _, id := range ws.SortedKeys(ms) {
+		if ms[id].OldVaultKey != "" {
+			res = append(res, Finding{Kind: "warn", Subject: "members/" + id + ".yaml", Text: "still holds a vault_key", Settle: settle})
+		}
+	}
+	if _, err := os.Stat(c.w.Path("vault")); err == nil {
+		res = append(res, Finding{Kind: "warn", Subject: "vault/", Text: "the old encrypted test secrets are still here", Settle: settle})
+	}
+	return res
 }
 
 // productionNoteFindings reports commits that changed knowledge/production/
