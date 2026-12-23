@@ -42,13 +42,26 @@ type noteHead struct {
 	Confirmed map[string]string `yaml:"confirmed"`
 }
 
+// openTasks are the names of the tasks not yet archived.
+func openTasks(c *ctx) map[string]bool {
+	res := map[string]bool{}
+	names, _ := c.w.ListTasks(false)
+	for _, n := range names {
+		res[n.String()] = true
+	}
+	return res
+}
+
 // notesIn lists an environment's own notes. Under a test environment that is
-// every file but the tasks' difference files: a note there describes what the
-// environment has and production does not, and stands in for the production
-// note at the same path.
+// every file but the open tasks' difference files: a note there describes what
+// the environment has and production does not, and stands in for the production
+// note at the same path. A file naming an archived task is a note, since no
+// answer reads that task any more: work done in 2.6 can be closed and still
+// wait for production.
 func notesIn(c *ctx, env string) []Note {
 	var res []Note
 	root := c.w.Path("knowledge", env)
+	open := openTasks(c)
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".md") {
 			return nil
@@ -59,7 +72,7 @@ func notesIn(c *ctx, env string) []Note {
 		}
 		var h noteHead
 		_ = doc.Decode(&h)
-		if env != ws.Production && h.Task != "" {
+		if env != ws.Production && open[h.Task] {
 			return nil
 		}
 		title := h.Title
@@ -246,7 +259,7 @@ func ask(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	if len(own) > 0 {
-		r.Say("Notes of %s (what it has and production does not; each replaces the production note at the same path):", *env)
+		r.Say("Notes of %s (what it has and production does not; one at a production note's path replaces it):", *env)
 		for _, n := range own {
 			r.Say("  %s — %s", n.Path, n.Title)
 		}

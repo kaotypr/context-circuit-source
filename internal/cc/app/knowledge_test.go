@@ -86,7 +86,10 @@ func TestEnvironmentNotes(t *testing.T) {
 	w.ok("member", "share", "--yes")
 	w.write("knowledge/production/refunds.md", "---\ntitle: Refunds\n---\nThe refund limit is 2M.\n")
 	w.write("knowledge/staging/refunds.md", "---\ntitle: Refunds in staging\n---\nThe refund limit is 5M, in `shop@limit.txt`.\n")
+	w.readyTask("maya/x", "shop", "x/**")
 	w.write("knowledge/staging/maya--x.md", "---\ntask: maya/x\ntitle: \"x\"\n---\n- refund\n")
+	// Closed in 2.6 and still waiting for production: only this file says so.
+	w.write("knowledge/staging/maya--old.md", "---\ntask: maya/old\ntitle: Old work\n---\nA refund needs a passkey.\n")
 	out := w.ok("knowledge", "gather", "--env", "staging", "--repo", "shop")
 	has(t, out, "What staging holds", "branch staging")
 	w.ok("knowledge", "gather", "--env", "staging", "--repo", "shop", "--note", "knowledge/staging/refunds.md")
@@ -94,7 +97,7 @@ func TestEnvironmentNotes(t *testing.T) {
 	has(t, string(data), "shop: "+git(t, w.repo, "rev-parse", "origin/staging"))
 
 	out = w.ok("ask", "--env", "staging", "--query", "refund")
-	has(t, out, "knowledge/staging/refunds.md — Refunds in staging")
+	has(t, out, "knowledge/staging/refunds.md — Refunds in staging", "maya--old.md — Old work")
 	hasNot(t, out, "knowledge/production/refunds.md", "maya--x.md")
 	out = w.ok("ask", "--query", "refund")
 	has(t, out, "knowledge/production/refunds.md", "Not live, described for staging only:")

@@ -1007,7 +1007,7 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 func productionNote(c *ctx, n string) (string, error) { return noteIn(c, ws.Production, n) }
 
 // noteIn returns a note's workspace path, cleaned, or an error when it is not
-// a note inside the environment's folder. A task's difference file is not one.
+// a note inside the environment's folder. An open task's difference file is not one.
 func noteIn(c *ctx, env, n string) (string, error) {
 	folder := "knowledge/" + env + "/"
 	note := path.Clean(filepath.ToSlash(n))
@@ -1036,7 +1036,7 @@ func noteIn(c *ctx, env, n string) (string, error) {
 		if d, err := ws.ReadDoc(full); err == nil {
 			_ = d.Decode(&h)
 		}
-		if h.Task != "" {
+		if openTasks(c)[h.Task] {
 			return "", fmt.Errorf("%s is the difference file of %s, which landing and folding keep", note, h.Task)
 		}
 	}

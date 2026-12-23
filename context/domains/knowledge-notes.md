@@ -13,7 +13,8 @@ the other.
 
 A whole note stands in for the production note at the same path. It exists
 because work can reach a test environment before the workspace records tasks:
-without it such work is either called live or known to nobody. The diagnostic
+without it such work is either called live or known to nobody. A difference file
+whose task is archived counts as one too, since no answer reads that task. The diagnostic
 says when production has caught up with the code it names, and gathering the
 production note can drop it in the same commit.
 
