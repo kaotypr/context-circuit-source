@@ -67,13 +67,13 @@ extension hooks --stage STAGE --when before|after [--task TASK [--plan PLAN]] [-
 
 ask [--query TEXT] [--env ENV] select the production notes, the environment's changes backed by Git, and borrowed knowledge for a question (writes no prose)
 
-knowledge gather --repo ID ... [--note PATH ...] gather production notes from what is live in connected repositories: without --note, the production commit to read in each; with --note, after the agent wrote those notes, stamp each with it and save them in one commit
+knowledge gather --repo ID ... [--env ENV] [--note PATH ...] [--drop PATH ...] gather notes from what is live in connected repositories, or from what a test environment holds with --env: without --note, the commit to read in each; with --note, after the agent wrote those notes, stamp each with it and save them in one commit; --drop removes the note one of them replaces in another environment
 
 check                        report every finding, each with what settles it
 
 sync                         share your task records, fast-forward the workspace, base branches and borrowed knowledge (never merges or resets)
 
-migrate [--confirm] [--author MEMBER] preview, then make one commit on its own branch moving a 2.6 workspace to schema 4; on an early 3.0 workspace, split each plan.md into plan files
+migrate [--confirm] [--author MEMBER] [--test-env NAME[=BRANCH] ... | --production-only] [--production-branch REPO=BRANCH ...] [--context ENV] [--note PATH=ENV ...] preview, then make one commit on its own branch moving a 2.6 workspace to schema 4, each note under the environment it describes; on an early 3.0 workspace, split each plan.md into plan files
 
 version                      print the CLI version
 
@@ -100,7 +100,7 @@ status                       your tasks first, then the plans you drive in teamm
 
 template export --path NEW_DIRECTORY write the blank workspace files this CLI holds, for a release
 
-upgrade [--to VERSION] [--confirm] [--author MEMBER] preview, then make one commit on its own branch moving the workspace to this CLI's version (or --to): a 2.6 workspace is migrated, a 3.x one gets the new template files and pin
+upgrade [--to VERSION] [--confirm] [--author MEMBER] [--test-env NAME[=BRANCH] ... | --production-only] [--production-branch REPO=BRANCH ...] [--context ENV] [--note PATH=ENV ...] preview, then make one commit on its own branch moving the workspace to this CLI's version (or --to): a 2.6 workspace is migrated, with the choices migrate takes, a 3.x one gets the new template files and pin
 
 The CLI never calls a model, never commits or pushes in a code repository,
 never opens, merges or closes a request, and never deploys. The only push it

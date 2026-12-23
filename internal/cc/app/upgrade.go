@@ -21,7 +21,7 @@ import (
 )
 
 func init() {
-	register(command{name: "upgrade", usage: "[--to VERSION] [--confirm] [--author MEMBER]", summary: "preview, then make one commit on its own branch moving the workspace to this CLI's version (or --to): a 2.6 workspace is migrated, a 3.x one gets the new template files and pin", run: upgrade, noWorkspace: true})
+	register(command{name: "upgrade", usage: "[--to VERSION] [--confirm] [--author MEMBER] " + migrateEnvUsage, summary: "preview, then make one commit on its own branch moving the workspace to this CLI's version (or --to): a 2.6 workspace is migrated, with the choices migrate takes, a 3.x one gets the new template files and pin", run: upgrade, noWorkspace: true})
 }
 
 // installedCLI and handOff are replaced by tests.
@@ -32,6 +32,8 @@ func upgrade(c *ctx, args []string) (*Result, error) {
 	to := fs.String("to", "", "")
 	confirm := fs.Bool("confirm", false, "")
 	author := fs.String("author", "", "")
+	var o migrateChoices
+	o.flags(fs)
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
@@ -54,14 +56,10 @@ func upgrade(c *ctx, args []string) (*Result, error) {
 		return nil, fmt.Errorf("workspace.yaml: %w", err)
 	}
 	if head.Version < ws.Schema {
-		rest := []string{}
-		if *confirm {
-			rest = append(rest, "--confirm")
-		}
-		if *author != "" {
-			rest = append(rest, "--author", *author)
-		}
-		return migrate(c, rest)
+		return migrateWith(c, *confirm, *author, &o)
+	}
+	if o.any() {
+		return nil, usage("environments and notes are chosen when a 2.6 workspace moves; here use env add and knowledge gather --env")
 	}
 	if *author != "" {
 		return nil, usage("--author is for a 2.6 workspace, whose records may name none")

@@ -172,8 +172,9 @@ listed, never overwritten.
 ## From 2.6
 
 On a clean, pulled 2.6 workspace, install the 3.x CLI and ask the agent to
-migrate. It shows what will move first, then makes one commit on its own branch
-for the team to review. Nothing on the main branch is rewritten in place.
+migrate. It shows what will move first, asks which test environments you have
+and which notes describe work that is not live yet, then makes one commit on its
+own branch for the team to review. Nothing on the main branch is rewritten in place.
 Extensions, role settings and borrowed knowledge come along.
 
 ## Documentation

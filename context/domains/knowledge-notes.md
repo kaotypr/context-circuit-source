@@ -9,6 +9,13 @@ the other.
 | --- | --- | --- |
 | Production | Durable notes describing what is live | A fold after a production landing, or gathering from repositories |
 | Each test environment | One difference file per task there and not yet live | Landing, which copies it from the task |
+| Each test environment | Whole notes for what is there and no open task explains | Migration from 2.6, or gathering with an environment named |
+
+A whole note stands in for the production note at the same path. It exists
+because work can reach a test environment before the workspace records tasks:
+without it such work is either called live or known to nobody. The diagnostic
+says when production has caught up with the code it names, and gathering the
+production note can drop it in the same commit.
 
 An empty test folder means that environment equals production. A single tree for
 everything was what 2.6 had, and a change merged to a test branch then read as
@@ -41,13 +48,17 @@ without a task:
    workspace reviews production notes.
 
 The CLI writes no prose, and never reads a branch in development as live.
+Naming a test environment reads that environment's commit instead, for its own
+notes.
 2.6 asked for the same thing in plain words. 3.0 gives it a command, so the
 stamp and the commit message are the ones check accepts.
 
 ## A question is answered per environment
 
-An answer starts from the production notes and adds the differences Git still
-finds in the environment asked about. The copy alone is not trusted: if its
+An answer starts from the production notes, with the environment's own notes in
+place of those at the same path, and adds the differences Git still finds
+there. An answer about production names a matching note that only a test
+environment has, as not live. The copy alone is not trusted: if its
 task was reverted there, it is left out. Code no task owns is counted, since it
 may change the answer in a way no note describes.
 

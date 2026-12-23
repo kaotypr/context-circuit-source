@@ -12,7 +12,7 @@ all of it.
 | `workspace.yaml` | repositories and their services, environments (schema 4), who may release |
 | `members/<id>.yaml` | one file per member: language, tone, roles, plan review, sharing, own forge login |
 | `knowledge/production/` | what is live |
-| `knowledge/<env>/` | one difference file per task there and not yet live |
+| `knowledge/<env>/` | what is there and not yet live: one difference file per task, and whole notes for what no open task explains |
 | `tasks/<member>/<slug>/` | intent.md, plans/, knowledge.md, log.md, sources/ (material for this task only; archived with it); `<member>` is who asked, not who works on it |
 | `sources/` | material for the whole workspace, `system-design/` among it; read only when named, hidden from search, files over 10 MB linked |
 | `.context-circuit/` | shipped by the template: docs, launcher, installers, CLI_VERSION, MANIFEST |
@@ -71,7 +71,9 @@ Production notes start from what is already live: `knowledge gather` names
 the production commit of each connected repository, the agent reads the code
 there and writes the notes, and the same command stamps them with those
 commits and saves them in one commit. After that, each task's fold keeps them
-current.
+current. With `--env`, the same command keeps notes of what only a test
+environment has; each stands in for the production note at its path until
+`--drop` removes it.
 
 `upgrade` moves the workspace to a newer version in one commit on its own
 branch. `.context-circuit/MANIFEST` records the shipped files, so a file this workspace

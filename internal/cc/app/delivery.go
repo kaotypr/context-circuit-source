@@ -1004,20 +1004,23 @@ func taskFold(c *ctx, args []string) (*Result, error) {
 	return r, nil
 }
 
-// productionNote returns a note's workspace path, cleaned, or an error when it
-// is not a Markdown file inside knowledge/production/.
-func productionNote(c *ctx, n string) (string, error) {
+func productionNote(c *ctx, n string) (string, error) { return noteIn(c, ws.Production, n) }
+
+// noteIn returns a note's workspace path, cleaned, or an error when it is not
+// a note inside the environment's folder. A task's difference file is not one.
+func noteIn(c *ctx, env, n string) (string, error) {
+	folder := "knowledge/" + env + "/"
 	note := path.Clean(filepath.ToSlash(n))
-	if !strings.HasPrefix(note, "knowledge/production/") || !strings.HasSuffix(note, ".md") {
-		return "", fmt.Errorf("%s is not a production note", n)
+	if !strings.HasPrefix(note, folder) || !strings.HasSuffix(note, ".md") {
+		return "", fmt.Errorf("%s is not a %s note", n, env)
 	}
 	full := c.w.Path(filepath.FromSlash(note))
 	st, err := os.Stat(full)
 	if err != nil || !st.Mode().IsRegular() {
-		return "", fmt.Errorf("there is no production note %s", note)
+		return "", fmt.Errorf("there is no %s note %s", env, note)
 	}
 	// A link inside the folder must not lead out of it.
-	base, err := filepath.EvalSymlinks(c.w.Path("knowledge", "production"))
+	base, err := filepath.EvalSymlinks(c.w.Path("knowledge", env))
 	if err != nil {
 		return "", err
 	}
@@ -1026,7 +1029,16 @@ func productionNote(c *ctx, n string) (string, error) {
 		return "", err
 	}
 	if in, err := filepath.Rel(base, real); err != nil || !filepath.IsLocal(in) {
-		return "", fmt.Errorf("%s leads outside knowledge/production/", note)
+		return "", fmt.Errorf("%s leads outside %s", note, folder)
+	}
+	if env != ws.Production {
+		var h noteHead
+		if d, err := ws.ReadDoc(full); err == nil {
+			_ = d.Decode(&h)
+		}
+		if h.Task != "" {
+			return "", fmt.Errorf("%s is the difference file of %s, which landing and folding keep", note, h.Task)
+		}
 	}
 	return note, nil
 }

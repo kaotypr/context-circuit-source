@@ -253,7 +253,7 @@ func envRemove(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	r := &Result{}
-	r.Say("%s removed. Its difference files under knowledge/%s/ stay until clean removes them.", name, name)
+	r.Say("%s removed. Its difference files under knowledge/%s/ stay until clean removes them, and its own notes until you move or delete them.", name, name)
 	save(c, r, "workspace.yaml", "env: remove "+name, []string{"workspace.yaml"})
 	return r, nil
 }

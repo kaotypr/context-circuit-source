@@ -32,8 +32,16 @@ names the install step when it is not: only the target version knows its files.
 Migration rewrites the workspace to schema 4. Open work becomes tasks, finished
 records go to the archive as they were, knowledge notes become the production
 notes, and role settings, extensions and borrowed knowledge bindings come
-along. Only production is declared, so a migrated workspace delivers as it did
-before until someone adds a test environment.
+along.
+
+2.6 had one set of notes and never said which environment they described, so
+migration asks instead of guessing. A branch with a test environment's name has
+to be declared or declined, and a default branch with such a name has to be
+replaced by the live one or confirmed. Then each note naming code that a test
+environment changed has to be placed, since recording it as live would make
+every later answer wrong. The CLI compares the anchored code on both branches;
+the agent reads it and the person decides. Until then `--confirm` refuses. A
+repository not cloned on the machine cannot be compared, and the preview says so.
 
 Every member's agent installs the new CLI after the merge. An older CLI refuses schema
 4 with an error about a field it does not know, which is why the pin and the
@@ -55,6 +63,8 @@ Owner:
   and the hand-over to another version.
 - `context-circuit-source@internal/cc/app/migrate.go` — schema 4 from a 2.6
   workspace, and early 3.0 plan files.
+- `context-circuit-source@internal/cc/app/migrate_env.go` — environments, live
+  branches and which environment each note describes.
 - `context-circuit-source@assets_v3.go` — the shipped files and their manifest.
 - `context-circuit-source@cmd/context-circuit/main.go` — which command set
   answers in a given folder.

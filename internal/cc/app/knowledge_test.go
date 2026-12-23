@@ -78,3 +78,58 @@ func TestFoldExactlyOnce(t *testing.T) {
 	w.ok("task", "close", "--task", "maya/f")
 	w.ok("task", "archive", "--task", "maya/f")
 }
+
+// A test environment's own note stands in for the production note at the same
+// path, until gathering replaces it with what is live.
+func TestEnvironmentNotes(t *testing.T) {
+	w := stagingWorld(t)
+	w.ok("member", "share", "--yes")
+	w.write("knowledge/production/refunds.md", "---\ntitle: Refunds\n---\nThe refund limit is 2M.\n")
+	w.write("knowledge/staging/refunds.md", "---\ntitle: Refunds in staging\n---\nThe refund limit is 5M, in `shop@limit.txt`.\n")
+	w.write("knowledge/staging/maya--x.md", "---\ntask: maya/x\ntitle: \"x\"\n---\n- refund\n")
+	out := w.ok("knowledge", "gather", "--env", "staging", "--repo", "shop")
+	has(t, out, "What staging holds", "branch staging")
+	w.ok("knowledge", "gather", "--env", "staging", "--repo", "shop", "--note", "knowledge/staging/refunds.md")
+	data, _ := os.ReadFile(filepath.Join(w.ws, "knowledge/staging/refunds.md"))
+	has(t, string(data), "shop: "+git(t, w.repo, "rev-parse", "origin/staging"))
+
+	out = w.ok("ask", "--env", "staging", "--query", "refund")
+	has(t, out, "knowledge/staging/refunds.md — Refunds in staging")
+	hasNot(t, out, "knowledge/production/refunds.md", "maya--x.md")
+	out = w.ok("ask", "--query", "refund")
+	has(t, out, "knowledge/production/refunds.md", "Not live, described for staging only:")
+
+	// Once production has the code, check says the note may be live.
+	hasNot(t, w.ok("check"), "production now has the code")
+	git(t, w.server, "fetch", "--quiet", "origin")
+	git(t, w.server, "checkout", "--quiet", "-B", "staging", "origin/staging")
+	if err := os.WriteFile(filepath.Join(w.server, "limit.txt"), []byte("5M\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, w.server, "add", "-A")
+	git(t, w.server, "commit", "--quiet", "-m", "limit")
+	git(t, w.server, "push", "--quiet", "origin", "staging")
+	w.fetchRepo()
+	hasNot(t, w.ok("check"), "production now has the code")
+	git(t, w.server, "push", "--quiet", "origin", "staging:main")
+	w.fetchRepo()
+	has(t, w.ok("check"), "production now has the code")
+
+	for _, args := range [][]string{
+		{"--env", "staging", "--note", "knowledge/production/refunds.md"},
+		{"--env", "staging", "--note", "knowledge/staging/maya--x.md"},
+		{"--drop", "knowledge/staging/refunds.md"},
+		{"--note", "knowledge/production/refunds.md", "--drop", "knowledge/production/refunds.md"},
+		{"--note", "knowledge/production/refunds.md", "--drop", "knowledge/staging/maya--x.md"},
+	} {
+		w.fail(append([]string{"knowledge", "gather", "--repo", "shop"}, args...)...)
+	}
+	w.write("knowledge/production/refunds.md", "---\ntitle: Refunds\n---\nThe refund limit is 5M.\n")
+	w.ok("knowledge", "gather", "--repo", "shop", "--note", "knowledge/production/refunds.md", "--drop", "knowledge/staging/refunds.md")
+	if _, err := os.Stat(filepath.Join(w.ws, "knowledge/staging/refunds.md")); err == nil {
+		t.Fatal("the staging note is replaced by the production one")
+	}
+	if s := git(t, w.ws, "status", "--porcelain", "knowledge/production", "knowledge/staging/refunds.md"); s != "" {
+		t.Fatalf("both changes are in the one commit: %s", s)
+	}
+}

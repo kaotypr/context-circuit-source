@@ -675,7 +675,7 @@ func proposeRepo(dir string) Proposal {
 	}
 	for _, b := range branches {
 		switch {
-		case b == "staging" || b == "develop" || b == "development" || b == "dev" || b == "uat" || b == "qa" || strings.HasPrefix(b, "staging"):
+		case isTestBranch(b) || strings.HasPrefix(b, "staging"):
 			p.TestBranches = append(p.TestBranches, b)
 		}
 	}

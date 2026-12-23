@@ -13,12 +13,15 @@ general knowledge where a note may say otherwise.
    different in staging?" is staging.
 2. Run `sh .context-circuit/cli ask --env ENV --query "WORDS" --json`. It selects; it
    writes no prose. It needs only files and Git, so it works in a session
-   that cannot install the CLI: then read `knowledge/production/` and the
+   that cannot install the CLI: then read `knowledge/production/`, `knowledge/<env>/` and the
    tasks' `knowledge.md` yourself and say that where things are was not read.
 3. Answer in the member's language and tone:
    - Open with code no task owns when the count is above zero: "There are also
      2 commits in staging that no task explains, so staging may differ in ways
      I cannot describe."
+   - Notes of the environment itself describe what it has and production does
+     not; answer from them there. Asked about production, a note listed as "not
+     live" is said to be only in that environment.
    - Say what production does, then each change the environment holds,
      labelled with its task title, who asked, and its state ("checked in
      staging", "running in staging, not checked", "live in production, notes

@@ -179,15 +179,16 @@ production branch into the plan's branch.
 code, in English, each note's header carrying its catalog line (title,
 answers, terms) and the production commit it was confirmed against. Never a
 task log. Each other `knowledge/<env>/` folder holds one difference file per
-task there and not yet live; an empty folder means it equals production.
+task there and not yet live, and whole notes for what is there without a task;
+an empty folder means it equals production.
 
 A task's `knowledge.md` says what it changes: one section per production note
 (`## <note path>`), each line already a difference ("Refund limit: 5M
 (production: 2M)"), plus `## Added` and `## Removed`. After writing or revising
 it, run `task knowledge`. Only a fold after a production landing, or gathering
 from repositories (`knowledge gather`, cc-setup), writes production notes.
-Gathering reads each repository at its production commit, never a branch in
-development. Borrowed knowledge is another team's: quote it as theirs, and
+Gathering reads each repository at its production commit, or a test
+environment's with `--env`, never another branch. Borrowed knowledge is another team's: quote it as theirs, and
 never edit, commit or push in it.
 
 ## Sources

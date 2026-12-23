@@ -90,6 +90,11 @@ start from them instead of rediscovering the product from code:
    production notes).
 
 To refresh a note later, gather again from the repository it describes.
+What only a test environment has is gathered the same way with `--env ENV`,
+which names that environment's commit. Write under `knowledge/<env>/` only the
+notes whose truth differs from production, each whole and at the production
+note's path. When it goes live, write the production note and gather it with
+`--drop knowledge/<env>/PATH`, which removes the replaced one in that commit.
 Borrowed knowledge is never copied into these notes.
 
 ## Borrowed knowledge
@@ -117,10 +122,26 @@ If a workspace or checkout was moved and working copies stop responding, offer
 
 ## From 2.6
 
-On a clean, pulled 2.6 workspace: `migrate` previews; on yes, `migrate
---confirm` makes one commit on branch `cc-migrate-3.0.0`. Ask once whether
-`context/` described production, listing the notes it names. The team reviews
-and merges it as one workspace request; then each member's agent installs
-3.0.0 and runs `join` once on that computer.
+2.6 kept one set of notes, which may describe work that is only in a test
+environment. On a clean, pulled 2.6 workspace:
+
+1. `migrate` previews. It names the branches that read as test environments and
+   each default branch that is one. Ask which are, and which branch is live;
+   then preview again with `--test-env NAME[=BRANCH]` (or `--production-only`)
+   and `--production-branch REPO=BRANCH`.
+2. It lists each note naming code a test environment changed. Read that code on
+   both branches: a note true of what is live is production's, and one that is
+   not yet is the test environment's. Show the person a short line each and
+   place them with `--note PATH=ENV`; `--context ENV` places the rest at once.
+3. On yes, the same command with `--confirm` makes one commit on branch
+   `cc-migrate-3.0.0`. For a note only partly live, place it in the test
+   environment and then, on that branch, gather the live part into a production
+   note at the same path.
+4. The team reviews and merges it as one workspace request; then each member's
+   agent installs 3.0.0 and runs `join` once on that computer.
+
+A workspace that moved before this choice existed has every note in
+production: add the environment, write what is only there under
+`knowledge/<env>/`, and gather with `--env ENV` and `--drop` for the old one.
 (`upgrade` does the same there.) Role settings, extensions and borrowed
 knowledge come along; scripts of extensions ask to be allowed again.
