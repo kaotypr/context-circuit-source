@@ -57,8 +57,8 @@ from a tagged release of this template. Take the tag from the releases page:
 
 ```sh
 npx tembiter init \
-  --template https://github.com/kaotypr/context-circuit.git \
-  --tag v3.x.y \
+  --template __TEMPLATE_REPO_URL__ \
+  --tag v__TEMPLATE_VERSION__ \
   --target acme-workspace
 
 cd acme-workspace
