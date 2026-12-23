@@ -116,6 +116,9 @@ the GitHub release, and so does one that was only copied into other hosting.
 A downstream variant labels its versions `X.Y.Z-<label>.N` through
 `scripts/release-version.sh`, which every release script asks for the version it
 builds, checks and publishes; a public checkout gets its version file unchanged.
+The template a variant CLI holds takes the same label and counter, so a workspace
+it creates, migrates or upgrades records the template version the variant
+published.
 A variant installs its command as `<label>-context-circuit-cli`. Versions with
 different labels are different release lines, and an update's "latest" is
 chosen within the workspace's own line, so an update never moves a workspace

@@ -29,6 +29,24 @@ var PointerHosts = []string{".claude", ".cursor"}
 // variant's 3.0.0-acme.2. A source build's 3.0.0-dev is none of them.
 var releasedV3 = regexp.MustCompile(`^3\.\d+\.\d+(-[a-z]+\.\d+)?$`)
 
+// variantVersion gives the template's version the label and counter of the
+// variant CLI that holds it, because VERSION in the source carries only the
+// base: 3.0.0 beside CLI 3.0.0-acme.2 is template 3.0.0-acme.2, the tag that
+// fork published. Both products of a variant share one counter.
+func variantVersion(version []byte, cli string) []byte {
+	base := strings.TrimSpace(string(version))
+	_, label, found := strings.Cut(cli, "-")
+	name, _, _ := strings.Cut(label, ".")
+	if !found || !releasedV3.MatchString(cli) || strings.Contains(base, "-") || slices.Contains(reservedLabels, name) {
+		return version
+	}
+	return []byte(base + "-" + label + "\n")
+}
+
+// reservedLabels mark a candidate or a build, never a variant, as in
+// scripts/release-version.sh.
+var reservedLabels = []string{"alpha", "beta", "rc", "dev", "test", "pre", "preview", "snapshot"}
+
 // V3Files resolves the v3 blank workspace from its manifest, adding a
 // pointer to each skill for every host that reads skills only from its own
 // folder.
@@ -69,7 +87,7 @@ func V3Files(cli string) (map[string][]byte, error) {
 		case fields[0] == "product/v3/VERSION":
 			// Once the repository releases 3.x, its own version file decides.
 			if v, err := bundled.ReadFile("VERSION"); err == nil && strings.HasPrefix(string(v), "3.") {
-				data = v
+				data = variantVersion(v, cli)
 			}
 		}
 		files[fields[1]] = data

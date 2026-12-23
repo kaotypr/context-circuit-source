@@ -13,3 +13,18 @@ func TestSkillHeadAcceptsCRLF(t *testing.T) {
 		}
 	}
 }
+
+func TestVariantVersion(t *testing.T) {
+	for _, tt := range []struct{ version, cli, want string }{
+		{"3.0.0\n", "3.0.0", "3.0.0\n"},
+		{"3.0.0\n", "3.0.0-acme.2", "3.0.0-acme.2\n"},
+		{"3.0.0\n", "3.0.1-acme.1", "3.0.0-acme.1\n"},
+		{"3.0.0\n", "3.0.0-rc.1", "3.0.0\n"},
+		{"3.0.0\n", "3.0.0-dev", "3.0.0\n"},
+		{"3.0.0-rc.1\n", "3.0.0-rc.1", "3.0.0-rc.1\n"},
+	} {
+		if got := string(variantVersion([]byte(tt.version), tt.cli)); got != tt.want {
+			t.Errorf("version %q with CLI %s: got %q, want %q", tt.version, tt.cli, got, tt.want)
+		}
+	}
+}
