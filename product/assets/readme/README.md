@@ -8,13 +8,11 @@ interface.
 | --- | --- | --- |
 | `context-circuit-mark.svg` / `.webp` | 512 × 512 | Repository avatar, favicon source, square brand mark |
 | `context-circuit-logo.webp` | 520 × 160 | README brand lockup or documentation header |
-| `knowledge-circuit.webp` | 1400 × 820 | Primary product explanation |
 | `social-preview.png` | 1280 × 640 | Uploadable GitHub social preview; header of the source README |
 
-No workspace carries any of these. `context-circuit-logo.webp` and
-`knowledge-circuit.webp` are the two the product guide renders, and publication
-copies them to `assets/readme/` in the published template repository beside the
-guide itself; `.gitattributes` marks that directory `export-ignore`, so the
+No workspace carries any of these. `context-circuit-logo.webp` is the one the
+product guide renders, and publication copies the WebP files to
+`assets/readme/` in the published template repository beside the guide itself; `.gitattributes` marks that directory `export-ignore`, so the
 archive a project is created from leaves it out. A workspace's own front page is
 written at initialization and renders no images at all.
 

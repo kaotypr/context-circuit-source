@@ -19,7 +19,6 @@ is running.
 | Where each plan is, from Git and the forge | `context-circuit-source@internal/cc/where/` |
 | Requests and pipelines, through the member's own login | `context-circuit-source@internal/cc/forge/` |
 | Git calls, with inherited repository variables stripped | `context-circuit-source@internal/cc/gitx/` |
-| Test secrets | `context-circuit-source@internal/cc/vault/` |
 | Extensions, roles, dispatch and locking, shared with 2.6 | `context-circuit-source@internal/workspace/` |
 | Runtime reuse by filesystem cloning | `context-circuit-source@internal/cow/` |
 | The blank workspace it holds | `context-circuit-source@assets_v3.go` |

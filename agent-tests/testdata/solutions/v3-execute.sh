@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-sh "$WS/.cc/cli" task start --task maya/invoice-csv
+sh "$WS/.context-circuit/cli" task start --task maya/invoice-csv
 wt=$WS/.worktrees/maya/invoice-csv/api--csv-writer
 cp "$here/files/export.go" "$wt/internal/invoice/export.go"
 cp "$here/files/export_test.go" "$wt/internal/invoice/export_test.go"

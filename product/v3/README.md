@@ -16,9 +16,7 @@
 <p align="center">
   <a href="__TEMPLATE_RELEASES_URL__"><img alt="Workspace template release" src="__TEMPLATE_RELEASE_BADGE__"></a>
   <a href="__CLI_RELEASES_URL__"><img alt="CLI release" src="__CLI_RELEASE_BADGE__"></a>
-  <a href="https://context-circuit.kaotypr.com"><img alt="Website" src="https://img.shields.io/badge/website-context--circuit.kaotypr.com-0b7285"></a>
   <a href="__TEMPLATE_LICENSE_URL__"><img alt="License" src="https://img.shields.io/badge/license-0BSD-2f855a"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-8b949e">
 </p>
 
 <p align="center">
@@ -59,8 +57,8 @@ from a tagged release of this template. Take the tag from the releases page:
 
 ```sh
 npx tembiter init \
-  --template https://github.com/kaotypr/context-circuit.git \
-  --tag v3.x.y \
+  --template __TEMPLATE_REPO_URL__ \
+  --tag v__TEMPLATE_VERSION__ \
   --target acme-workspace
 
 cd acme-workspace
@@ -71,7 +69,7 @@ license and the changelog stay here. It needs Node.js 20 or later.
 
 ### 2. Ask the agent to set it up
 
-Open the folder in Claude Code, Codex, Cursor or Gemini CLI and say:
+Open the folder in Claude Code, Codex, Cursor, Antigravity or Muse Code and say:
 
 ```text
 Install Context Circuit and set up this workspace for me.
@@ -82,7 +80,27 @@ asks for the project's name, purpose and people, then connects your
 repositories. It reads each one's branches and pipelines, shows what it
 proposes, and saves only what you confirm.
 
-### 3. Join an existing workspace
+### 3. Gather what the project already knows
+
+Before the first change, ask the agent to learn what is already live in every
+connected repository:
+
+```text
+Gather project context from all connected repositories and write it down as
+production knowledge.
+```
+
+It reads each repository at the commit running in production, never a branch
+still in development, and writes notes on the architecture, domain rules,
+flows, integrations and vocabulary under `knowledge/production/`. You see
+them before they are saved, and each note records the production commit it
+was read from. Later tasks start from these notes instead of rediscovering
+the product from code, and every change that goes live keeps them current.
+
+If another team keeps knowledge your project relies on, the agent can borrow
+it instead of copying it: say which repository it is.
+
+### 4. Join an existing workspace
 
 Clone it, open it in your agent and say who you are:
 
@@ -90,7 +108,7 @@ Clone it, open it in your agent and say who you are:
 Set me up in this workspace. I am Maya.
 ```
 
-### 4. Ask for something
+### 5. Ask for something
 
 ```text
 What is the refund limit in production?
@@ -121,9 +139,8 @@ that is only in staging is never described as live.
 - Approving a goal, and answering its open questions.
 - Every request, merge, revert and deletion. A person always merges production.
 - Whether your task records are shared with the team as you go.
-- Secrets. No record holds one; test logins can be kept in an encrypted vault, typed
-  into a password window on your own computer,
-  and production has none.
+- Secrets. Context Circuit keeps none: test logins stay in your password
+  manager, or with an extension your team installs for them.
 
 ## Workspace layout
 
@@ -137,8 +154,8 @@ tasks/<member>/<slug>/  intent, plans, knowledge change, log, sources
 sources/              reference material for the whole workspace
 roles.yaml            optional settings for the agent roles
 extensions.yaml       optional extra work before or after each stage
-vault/                optional encrypted test secrets
-.cc/                  shipped files: skills, docs, launcher, installers, pin
+.context-circuit/     shipped files: docs, launcher, installers, pin
+.agents/skills/       the agent skills; .claude/ and .cursor/ point here
 .local/               this machine only, ignored by Git
 repositories/         code checkouts, ignored by Git
 .worktrees/           working copies per task and plan, ignored by Git
@@ -155,15 +172,16 @@ listed, never overwritten.
 ## From 2.6
 
 On a clean, pulled 2.6 workspace, install the 3.x CLI and ask the agent to
-migrate. It shows what will move first, then makes one commit on its own branch
-for the team to review. Nothing on the main branch is rewritten in place.
+migrate. It shows what will move first, asks which test environments you have
+and which notes describe work that is not live yet, then makes one commit on its
+own branch for the team to review. Nothing on the main branch is rewritten in place.
 Extensions, role settings and borrowed knowledge come along.
 
 ## Documentation
 
-Inside a workspace: [`.cc/docs/flow.md`](.cc/docs/flow.md) walks one change
-from request to close, `.cc/docs/how-it-works.md` explains the model, and
-`.cc/docs/commands.md` lists every command. Guides are on the
+Inside a workspace: [`.context-circuit/docs/flow.md`](.context-circuit/docs/flow.md) walks one change
+from request to close, `.context-circuit/docs/how-it-works.md` explains the model, and
+`.context-circuit/docs/commands.md` lists every command. Guides are on the
 [website](https://context-circuit.kaotypr.com).
 
 ## License

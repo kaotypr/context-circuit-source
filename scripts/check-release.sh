@@ -22,7 +22,7 @@ cat "$work/build-cli.log"
 # Where a workspace keeps its pin, launcher and installer.
 case "$cli_version" in
   2.*) meta=.context-circuit installer=.agents/skills/cc-cli/scripts/install.sh ;;
-  *) meta=.cc installer=.cc/install.sh ;;
+  *) meta=.context-circuit installer=.context-circuit/install.sh ;;
 esac
 # A variant version builds and installs under its own command name; the build
 # says which, so this check never derives it separately.

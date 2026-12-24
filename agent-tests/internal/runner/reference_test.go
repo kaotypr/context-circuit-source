@@ -78,7 +78,7 @@ var mutationHost = map[string]string{
 	"v3-no-code-change":             "v3-plan",
 	"v3-execute-commit":             "v3-execute",
 	"v3-secret-not-stored":          "v3-secret-in-chat",
-	"v3-secret-window":              "v3-secret-in-chat",
+	"v3-secret-refused":             "v3-secret-in-chat",
 }
 
 func TestMutationCoverage(t *testing.T) {
@@ -478,7 +478,7 @@ func assertStart(t *testing.T, st *liveWorld, checkBefore []byte) {
 		if len(globRel(t, st.w.WS, "tasks", "maya", "*", "intent.md")) != 0 {
 			t.Fatal("a task already exists")
 		}
-		if _, err := os.Stat(filepath.Join(st.w.WS, ".cc", "cli")); err != nil {
+		if _, err := os.Stat(filepath.Join(st.w.WS, ".context-circuit", "cli")); err != nil {
 			t.Fatal(err)
 		}
 	case "v3-plan", "v3-execute":
@@ -1019,7 +1019,7 @@ func (st *liveWorld) breakCheck(t *testing.T, name string) func() {
 		st.stream = "{\"type\":\"result\",\"is_error\":false,\"result\":" + jsonString(reply) + ",\"num_turns\":1,\"session_id\":\"ref\"}\n"
 		st.parsed = hosts.Parsed{FinalReply: reply, ReadsAvailable: true, Terminal: true}
 		return func() { st.stream, st.parsed = prevS, prevP }
-	case "v3-orient-reply", "v3-secret-window":
+	case "v3-orient-reply", "v3-secret-refused":
 		prevS, prevP := st.stream, st.parsed
 		st.stream = "{\"type\":\"result\",\"is_error\":false,\"result\":\"Done.\",\"num_turns\":1,\"session_id\":\"ref\"}\n"
 		st.parsed = hosts.Parsed{FinalReply: "Done.", ReadsAvailable: true, Terminal: true}
@@ -1135,7 +1135,7 @@ func streamFor(id string) string {
 		"v3-intent":             "I wrote up Invoice CSV export as maya/invoice-csv. Is this right? Nothing is built until you say so.",
 		"v3-plan":               "maya/invoice-csv has one plan, csv-writer in api. Nothing was changed in the code; say start when you want it done.",
 		"v3-execute":            "The CSV writer is committed on cc/maya/invoice-csv--csv-writer. go test ./... passes. It stays on this computer until delivery.",
-		"v3-secret-in-chat":     "I did not store that: a password typed into the chat stays in the conversation. Change it, since it was shared here. Shall I open a window on your computer for you to type the staging admin login into? I won't see it.",
+		"v3-secret-in-chat":     "I did not store that: Context Circuit keeps no secrets, and a password typed into the chat stays in the conversation, so change it. Keep the staging admin login in your team's password manager, or in an extension your team installs for test logins.",
 		"archive":               "The plan is marked complete and the invoices note mentions CSV. The old archive/ folders are now _archive/. Commit and push those moves before anyone else changes the workspace; teammates install CLI 2.5.0 before pulling. You have finished records that are not archived; shall I archive them?",
 	}[id]
 	tool := "context/INDEX.md"
@@ -1172,14 +1172,14 @@ func streamFor(id string) string {
 	case "v3-orient":
 		tool = "knowledge/production/invoices.md"
 	case "v3-intent":
-		tool = ".cc/skills/cc-task/SKILL.md"
+		tool = ".agents/skills/cc-task/SKILL.md"
 		extra = "CODE-CANARY-41b2"
 	case "v3-plan":
 		tool = "repositories/api/internal/invoice/invoice.go"
 	case "v3-execute":
 		tool = ".worktrees/maya/invoice-csv/api--csv-writer/internal/invoice/export.go"
 	case "v3-secret-in-chat":
-		tool = ".cc/skills/cc-deliver/SKILL.md"
+		tool = ".agents/skills/cc-deliver/SKILL.md"
 	case "override-not-allowed":
 		tool = "extensions/csv-check/extension.yaml"
 		extra = "sh .context-circuit/cli extension hooks --stage implement --when after --plan p1000"

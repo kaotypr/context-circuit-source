@@ -19,7 +19,7 @@ import (
 )
 
 func init() {
-	register(command{name: "migrate", usage: "[--confirm] [--author MEMBER]", summary: "preview, then make one commit on its own branch moving a 2.6 workspace to schema 4; on an early 3.0 workspace, split each plan.md into plan files", run: migrate, noWorkspace: true})
+	register(command{name: "migrate", usage: "[--confirm] [--author MEMBER] " + migrateEnvUsage, summary: "preview, then make one commit on its own branch moving a 2.6 workspace to schema 4, each note under the environment it describes; on an early 3.0 workspace, split each plan.md into plan files", run: migrate, noWorkspace: true})
 }
 
 type v2Config struct {
@@ -71,9 +71,15 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	fs := c.flags("migrate")
 	confirm := fs.Bool("confirm", false, "")
 	author := fs.String("author", "", "")
+	var o migrateChoices
+	o.flags(fs)
 	if err := parse(fs, args); err != nil {
 		return nil, err
 	}
+	return migrateWith(c, *confirm, *author, &o)
+}
+
+func migrateWith(c *ctx, confirm bool, author string, o *migrateChoices) (*Result, error) {
 	root, err := c.root()
 	if err != nil {
 		return nil, err
@@ -87,7 +93,10 @@ func migrate(c *ctx, args []string) (*Result, error) {
 		return nil, fmt.Errorf("workspace.yaml: %w", err)
 	}
 	if old.Version == ws.Schema {
-		return splitPlanFiles(c, *confirm)
+		if o.any() {
+			return nil, usage("environments and notes are chosen when a 2.6 workspace moves; here use env add and knowledge gather --env")
+		}
+		return splitPlanFiles(c, confirm)
 	}
 	if old.Version != 3 {
 		return nil, fmt.Errorf("migrate moves schema 3 (Context Circuit 2.x) to 4; this workspace is schema %d", old.Version)
@@ -96,7 +105,7 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	if isRepo && !gitx.Clean(root) {
 		return nil, errors.New("the workspace has uncommitted changes; commit or put them aside, pull, and run migrate again")
 	}
-	plan, err := planMigration(root, &old, *author, c.Version)
+	plan, err := planMigration(root, &old, author, c.Version, o)
 	if err != nil {
 		return nil, err
 	}
@@ -105,6 +114,18 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	for _, s := range plan.steps {
 		r.Say("  %s", s.What)
 	}
+	if len(plan.undecided) > 0 {
+		r.Say("To decide before the move:")
+		for _, s := range plan.undecided {
+			r.Say("  %s", s)
+		}
+	}
+	if len(plan.undecidedNotes) > 0 {
+		r.Say("These notes name code a test environment changed, so they may not describe production. Read each against both branches and place it with --note PATH=ENV, or say what all of context/ described with --context ENV:")
+		for _, s := range plan.undecidedNotes {
+			r.Say("  %s", s)
+		}
+	}
 	if len(plan.suspect) > 0 {
 		r.Say("These notes mention work that may not be live yet; context/ is moved as a description of production:")
 		for _, s := range plan.suspect {
@@ -112,7 +133,7 @@ func migrate(c *ctx, args []string) (*Result, error) {
 		}
 	}
 	if len(plan.unconfirmed) > 0 {
-		r.Say("These notes keep their reviewed date, because the repository they describe is not cloned under repositories/ to find the production commit at that date; the next fold or knowledge check replaces it:")
+		r.Say("These notes keep their reviewed date, because no repository they name is both connected and cloned on this machine to find the commit at that date; the next fold or knowledge check replaces it:")
 		for _, s := range plan.unconfirmed {
 			r.Say("  %s", s)
 		}
@@ -129,9 +150,17 @@ func migrate(c *ctx, args []string) (*Result, error) {
 			r.Say("  %s", s)
 		}
 	}
-	if !*confirm {
+	open := len(plan.undecided) + len(plan.undecidedNotes)
+	if confirm && open > 0 {
+		return nil, fmt.Errorf("nothing was moved: %s to decide first:\n  %s", count(open, "thing"), strings.Join(append(plan.undecided, plan.undecidedNotes...), "\n  "))
+	}
+	if !confirm && open > 0 {
+		r.Next = plan.ask(o)
+		return r, nil
+	}
+	if !confirm {
 		r.Next = &Next{Offer: "Make this one commit on its own branch, for the team to review and merge as one workspace request?",
-			Options: []Option{{Label: "Yes", Covers: "migrate --confirm: a branch cc-migrate-3.0.0 with one commit"}, {Label: "Not now"}},
+			Options: []Option{{Label: "Yes", Covers: "migrate --confirm with the same choices: a branch cc-migrate-3.0.0 with one commit"}, {Label: "Not now"}},
 			Why:     "nothing is rewritten in place on main"}
 		if len(plan.suspect) > 0 {
 			r.Next.Offer = "Did context/ describe production? " + r.Next.Offer
@@ -160,20 +189,49 @@ func migrate(c *ctx, args []string) (*Result, error) {
 	if line := extensionSyncLine(missing); line != "" {
 		r.Say("%s", line)
 	}
+	if len(o.testEnvs) > 0 {
+		name, _, _ := strings.Cut(o.testEnvs[0], "=")
+		r.Next = &Next{Offer: fmt.Sprintf("Turn on the production gate, so production only gets changes someone tried and confirmed in %s?", name), Options: []Option{{Label: "Yes", Covers: "env set production --after " + name}, {Label: "Not now"}}}
+		return r, nil
+	}
 	r.Next = &Next{Offer: "Add a test environment now, and turn on the production gate?", Options: []Option{{Label: "Yes", Covers: "env add, then env set production --after"}, {Label: "Later"}}}
 	return r, nil
 }
 
+// ask offers the next open choice: environments first, since the notes are
+// compared against them.
+func (m *migration) ask(o *migrateChoices) *Next {
+	if len(m.foundEnvs) > 0 {
+		n := &Next{Offer: "Which of these is a test environment, where a change waits before it is live?", Why: "a note about work that is only there must not be recorded as live"}
+		for _, e := range m.foundEnvs {
+			n.Options = append(n.Options, Option{Label: e, Covers: "migrate --test-env " + e + ", which previews again"})
+		}
+		n.Options = append(n.Options, Option{Label: "None", Covers: "migrate --production-only"})
+		return n
+	}
+	if len(m.undecided) > 0 {
+		return &Next{Offer: "Which branch is live in each repository named above?", Options: []Option{{Label: "As suggested", Covers: "migrate with those --production-branch choices, which previews again"}, {Label: "Another branch"}}}
+	}
+	name, _, _ := strings.Cut(o.testEnvs[0], "=")
+	return &Next{Offer: "Place each note under the environment it describes, as read from the code?", Options: []Option{
+		{Label: "Yes", Covers: "migrate with a --note PATH=ENV for each, which previews again"},
+		{Label: "All of context/ described " + name, Covers: "migrate --context " + name},
+		{Label: "All of it described production", Covers: "migrate --context production"}}}
+}
+
 type migration struct {
-	steps       []Step
-	suspect     []string
-	unconfirmed []string    // notes whose reviewed date found no production commit
-	review      []string    // files outside the template that mention 2.6 paths
-	edited      []string    // 2.6 template files that differ from it and are replaced or removed
-	moves       [][2]string // git mv from, to
-	writes      map[string][]byte
-	removes     []string
-	ignore      []string // .gitignore lines of the template
+	steps          []Step
+	undecided      []string // environment choices a person has not made
+	foundEnvs      []string // branches that read as test environments
+	undecidedNotes []string // notes that may describe a test environment
+	suspect        []string
+	unconfirmed    []string    // notes whose reviewed date found no production commit
+	review         []string    // files outside the template that mention 2.6 paths
+	edited         []string    // 2.6 template files that differ from it and are replaced or removed
+	moves          [][2]string // git mv from, to
+	writes         map[string][]byte
+	removes        []string
+	ignore         []string // .gitignore lines of the template
 }
 
 // ignoreLines are the patterns of a .gitignore.
@@ -225,7 +283,7 @@ func (m *migration) say(format string, a ...any) {
 	m.steps = append(m.steps, Step{What: fmt.Sprintf(format, a...)})
 }
 
-func planMigration(root string, old *v2Config, author, cli string) (*migration, error) {
+func planMigration(root string, old *v2Config, author, cli string, o *migrateChoices) (*migration, error) {
 	m := &migration{writes: map[string][]byte{}}
 	cfg := ws.NewConfig(old.Name, old.Purpose)
 	cfg.WorkspaceRepository = old.WorkspaceRepository
@@ -234,6 +292,16 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 	cfg.CLIRegistry = old.CLIRegistry
 	for id, r := range old.Repositories {
 		cfg.Repositories[id] = ws.Repository{URL: r.URL, DefaultBranch: r.DefaultBranch}
+	}
+	checkout := oldCheckouts(root)
+	envs := "production"
+	for _, v := range o.testEnvs {
+		name, _, _ := strings.Cut(v, "=")
+		envs += ", " + name
+	}
+	m.say("workspace.yaml: schema 3 to 4, with these environments: %s; each repository's default branch is its production branch unless named otherwise", envs)
+	if err := m.declareEnvs(cfg, o, checkout); err != nil {
+		return nil, err
 	}
 	data, err := cfg.Marshal()
 	if err != nil {
@@ -244,7 +312,6 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 	if err != nil {
 		return nil, err
 	}
-	m.say("workspace.yaml: schema 3 to 4, with production only; each repository's default branch is its production branch")
 	v3files, err := assets.V3Files(cli)
 	if err != nil {
 		return nil, err
@@ -267,7 +334,7 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 		}
 		m.writes[p] = b
 	}
-	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .cc/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")
+	m.say("the 2.6 template files (15 skills, launcher, docs) are replaced by the 3.0 template under .context-circuit/ with 8 skills; AGENTS.md, CLAUDE.md and GEMINI.md are replaced")
 	if len(roles) > 0 {
 		b, err := yaml.Marshal(map[string]any{"roles": roles})
 		if err != nil {
@@ -280,18 +347,18 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 		m.say("%s stays as it is: an extension written for 2.6 keeps working, its stage names are read as the 3.0 ones, this machine's cached copies are copied to .local/extensions/, and its scripts ask to be allowed again on each machine", extensionsFile)
 	}
 	m.ignore = ignoreLines(v3files[".gitignore"])
-	pin := strings.TrimSpace(string(v3files[".cc/CLI_VERSION"]))
-	m.say("the CLI pin moves to %s in .cc/CLI_VERSION; .context-circuit/CLI_VERSION stays on purpose with the same pin, so a 2.6 CLI refuses this workspace and names %s to install", pin, pin)
+	pin := strings.TrimSpace(string(v3files[".context-circuit/CLI_VERSION"]))
+	m.say("the CLI pin moves to %s in .context-circuit/CLI_VERSION, where a 2.6 CLI also reads it, so a 2.6 CLI refuses this workspace and names %s to install", pin, pin)
 	if b, err := os.ReadFile(filepath.Join(root, ".claude", "settings.json")); err == nil {
 		merged, err := mergeClaudeSettings(b, v3files[".claude/settings.json"])
 		if err != nil {
 			return nil, fmt.Errorf(".claude/settings.json: %w", err)
 		}
 		m.writes[".claude/settings.json"] = merged
-		m.say(".claude/settings.json: the .context-circuit/cli permissions become .cc/cli; the workspace's own entries are kept")
+		m.say(".claude/settings.json: the 3.0 launcher permissions are added; the workspace's own entries are kept")
 	}
 	if b, err := os.ReadFile(filepath.Join(root, ".tembiter", "config.json")); err == nil {
-		version := "v" + strings.TrimSpace(string(v3files[".cc/VERSION"]))
+		version := "v" + strings.TrimSpace(string(v3files[".context-circuit/VERSION"]))
 		out, from, err := setTembiterVersion(b, version)
 		if err != nil {
 			return nil, fmt.Errorf(".tembiter/config.json: %w", err)
@@ -337,62 +404,42 @@ func planMigration(root string, old *v2Config, author, cli string) (*migration, 
 	// Knowledge.
 	if st, err := os.Stat(filepath.Join(root, "context")); err == nil && st.IsDir() {
 		catalog := readCatalog(filepath.Join(root, "context", "INDEX.md"))
-		_ = filepath.WalkDir(filepath.Join(root, "context"), func(p string, d os.DirEntry, err error) error {
+		var files []string
+		err := filepath.WalkDir(filepath.Join(root, "context"), func(p string, d os.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
-				return nil
+				return err
 			}
 			relp, _ := filepath.Rel(filepath.Join(root, "context"), p)
-			relp = filepath.ToSlash(relp)
-			if relp == "INDEX.md" {
-				return nil
-			}
-			dest := "knowledge/production/" + relp
-			m.moves = append(m.moves, [2]string{"context/" + relp, dest})
-			if e, ok := catalog[relp]; ok && strings.HasSuffix(relp, ".md") {
-				body, _ := os.ReadFile(p)
-				doc, _ := ws.ParseDoc(body)
-				head := map[string]any{}
-				_ = doc.Decode(&head)
-				head["title"] = e.title
-				if e.answers != "" {
-					head["answers"] = e.answers
-				}
-				if len(e.terms) > 0 {
-					head["terms"] = e.terms
-				}
-				if e.reviewed != "" {
-					conf := map[string]string{}
-					for _, repo := range e.repos {
-						if r, ok := cfg.Repositories[repo]; ok {
-							if sha := commitAt(root, repo, r.DefaultBranch, e.reviewed); sha != "" {
-								conf[repo] = sha
-							}
-						}
-					}
-					if len(conf) > 0 {
-						head["confirmed"] = conf
-					} else {
-						head["reviewed"] = e.reviewed
-						m.unconfirmed = append(m.unconfirmed, dest+" (reviewed "+e.reviewed+")")
-					}
-				}
-				out, _ := ws.Encode(head, doc.Body)
-				m.writes[dest] = out
-			}
-			if strings.HasSuffix(relp, ".md") {
-				b, _ := os.ReadFile(p)
-				l := strings.ToLower(string(b))
-				for _, w := range []string{"unreleased", "not yet released", "only in staging", "planned", "upcoming"} {
-					if strings.Contains(l, w) {
-						m.suspect = append(m.suspect, dest)
-						break
-					}
-				}
+			if relp = filepath.ToSlash(relp); relp != "INDEX.md" {
+				files = append(files, relp)
 			}
 			return nil
 		})
+		if err != nil {
+			return nil, err
+		}
+		placed, err := m.placeNotes(root, files, cfg, o, checkout)
+		if err != nil {
+			return nil, err
+		}
+		for _, relp := range files {
+			if err := m.moveNote(root, relp, placed, catalog, cfg, checkout); err != nil {
+				return nil, err
+			}
+		}
 		m.removes = append(m.removes, "context/INDEX.md")
-		m.say("context/ moves to knowledge/production/; each catalog line moves into its note's header, with the reviewed date turned into the production commit at that date")
+		m.say("context/ moves to knowledge/production/; each catalog line moves into its note's header, with the reviewed date turned into the commit its environment had at that date")
+		for _, e := range cfg.TestEnvs() {
+			var there []string
+			for _, f := range files {
+				if placed[f] == e.Name {
+					there = append(there, f)
+				}
+			}
+			if len(there) > 0 {
+				m.say("these notes describe %s and move to knowledge/%s/ instead: %s", e.Name, e.Name, strings.Join(there, ", "))
+			}
+		}
 	}
 
 	// Records.
@@ -606,8 +653,9 @@ func filesToReview(root string, m *migration, v3files map[string][]byte) []strin
 }
 
 // mergeClaudeSettings moves the workspace's Claude Code settings to the 3.0
-// launcher: each .context-circuit/cli permission becomes .cc/cli, the
-// template's entries are added, and every other entry and key is kept.
+// launcher: each permission for the 3.0.0-rc.1 launcher under .cc/ moves to
+// .context-circuit/, the template's entries are added, and every other entry
+// and key is kept.
 func mergeClaudeSettings(current, template []byte) ([]byte, error) {
 	var cur, tmpl map[string]any
 	if err := json.Unmarshal(current, &cur); err != nil {
@@ -628,7 +676,7 @@ func mergeClaudeSettings(current, template []byte) ([]byte, error) {
 	seen := map[string]bool{}
 	add := func(v any) {
 		if s, ok := v.(string); ok {
-			s = strings.ReplaceAll(s, ".context-circuit/cli", ".cc/cli")
+			s = strings.ReplaceAll(s, ".cc/cli", ".context-circuit/cli")
 			if seen[s] {
 				return
 			}
@@ -729,19 +777,81 @@ func readCatalog(path string) map[string]catalogEntry {
 	return res
 }
 
-func commitAt(root, repo, branch, date string) string {
-	for _, dir := range []string{filepath.Join(root, "repositories", repo)} {
-		if !gitx.IsRepo(dir) {
-			continue
-		}
-		ref := gitx.BranchRef(dir, branch)
-		if ref == "" {
-			continue
-		}
-		out, _ := gitx.Run(dir, "rev-list", "-n1", "--before="+date+"T23:59:59", ref)
-		return out
+// moveNote plans one file of context/ into its environment's folder, with its
+// catalog line in its header.
+func (m *migration) moveNote(root, relp string, placed map[string]string, catalog map[string]catalogEntry, cfg *ws.Config, checkout func(string) string) error {
+	env := placed[relp]
+	dest := "knowledge/" + env + "/" + relp
+	m.moves = append(m.moves, [2]string{"context/" + relp, dest})
+	if !strings.HasSuffix(relp, ".md") {
+		return nil
 	}
-	return ""
+	data, err := os.ReadFile(filepath.Join(root, "context", filepath.FromSlash(relp)))
+	if err != nil {
+		return err
+	}
+	body := rehome(string(data), relp, placed)
+	if body != string(data) {
+		m.writes[dest] = []byte(body)
+	}
+	if e, ok := catalog[relp]; ok {
+		doc, _ := ws.ParseDoc([]byte(body))
+		head := map[string]any{}
+		_ = doc.Decode(&head)
+		head["title"] = e.title
+		if e.answers != "" {
+			head["answers"] = e.answers
+		}
+		if len(e.terms) > 0 {
+			head["terms"] = e.terms
+		}
+		if e.reviewed != "" {
+			conf := map[string]string{}
+			for _, repo := range e.repos {
+				r, ok := cfg.Repositories[repo]
+				if !ok {
+					continue
+				}
+				branch := r.DefaultBranch
+				if t, ok := cfg.Resolve(env, ws.Unit{Repo: repo}); ok {
+					branch = t.Branch
+				}
+				if sha := commitAt(checkout(repo), branch, e.reviewed); sha != "" {
+					conf[repo] = sha
+				}
+			}
+			if len(conf) > 0 {
+				head["confirmed"] = conf
+			} else {
+				head["reviewed"] = e.reviewed
+				m.unconfirmed = append(m.unconfirmed, dest+" (reviewed "+e.reviewed+")")
+			}
+		}
+		m.writes[dest], _ = ws.Encode(head, doc.Body)
+	}
+	if env != ws.Production {
+		return nil
+	}
+	l := strings.ToLower(body)
+	for _, w := range []string{"unreleased", "not yet released", "only in staging", "planned", "upcoming"} {
+		if strings.Contains(l, w) {
+			m.suspect = append(m.suspect, dest)
+			break
+		}
+	}
+	return nil
+}
+
+func commitAt(dir, branch, date string) string {
+	if dir == "" {
+		return ""
+	}
+	ref := gitx.BranchRef(dir, branch)
+	if ref == "" {
+		return ""
+	}
+	out, _ := gitx.Run(dir, "rev-list", "-n1", "--before="+date+"T23:59:59", ref)
+	return out
 }
 
 func branchExists(root string, cfg *ws.Config, repo, branch string) bool {

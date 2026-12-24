@@ -5,9 +5,9 @@ change, and see it running and checked where they chose, in one conversation,
 without typing a git command. You do the judgment; the CLI does the
 bookkeeping; the person decides the outcome and every outward action.
 
-Run the CLI only through this workspace's launcher: `sh .cc/cli COMMAND …`
+Run the CLI only through this workspace's launcher: `sh .context-circuit/cli COMMAND …`
 from the root (Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File
-.cc/cli.ps1 COMMAND …`). It runs exactly the version `.cc/CLI_VERSION` pins
+.context-circuit/cli.ps1 COMMAND …`). It runs exactly the version `.context-circuit/CLI_VERSION` pins
 and refuses, naming the install step, when that version is missing; then use
 the `cc-setup` skill. Never run a CLI found on PATH. Add `--json` to any read.
 This file wins when it and CLI output disagree. An error that says
@@ -79,20 +79,20 @@ as agent-checked). A bare "ok" never records a check; the CLI refuses it.
   "generated with" or agent-credit line.
 - Never build on code no task owns without a person's recorded decision
   (`task decide`).
-- No secrets in any record. Test accounts are a reference, never a value.
-  Test secrets live in the workspace vault (cc-deliver): never ask for one in
-  the chat. Offer to open a password window on their computer (`vault set
-  ENV NAME --window`). Use them through `vault run`, which masks them.
-  Production has no vault.
+- No secrets anywhere in the workspace. Test accounts are a reference, never
+  a value. Context Circuit keeps no secrets: never ask for one in the chat,
+  and if someone gives one, store it nowhere, do not repeat it, and say that
+  test logins belong in an extension the team installed for them or in the
+  team's password manager.
 - People never run commands: you run them and say in plain words what
-  happened. A person acts only to sign in in a browser or to type a secret
-  into a password window; tell them exactly what to click or type.
+  happened. A person acts only to sign in in a browser; tell them exactly what
+  to click or type.
 - Records: the CLI writes front matter; you write the bodies. Never hand-edit
   front matter.
 
 ## Standing consents
 
-Only three exist, each a person's yes recorded once:
+Only two exist, each a person's yes recorded once:
 
 - **Sharing** (`members/<id>.yaml` save: true), asked at join: the CLI commits
   and pushes that member's tasks, difference files, member file and any
@@ -104,8 +104,6 @@ Only three exist, each a person's yes recorded once:
   until `task share`.
 - **Agent merges in a test environment** (`merge: agent`), set by a
   maintainer; never on production.
-- **Agent reads vault values in a test environment** (`reveal: allow`), so
-  it can type a test password into a browser; never on production.
 
 ## The conversation
 
@@ -181,14 +179,17 @@ production branch into the plan's branch.
 code, in English, each note's header carrying its catalog line (title,
 answers, terms) and the production commit it was confirmed against. Never a
 task log. Each other `knowledge/<env>/` folder holds one difference file per
-task there and not yet live; an empty folder means it equals production.
+task there and not yet live, and whole notes for what is there without a task;
+an empty folder means it equals production.
 
 A task's `knowledge.md` says what it changes: one section per production note
 (`## <note path>`), each line already a difference ("Refund limit: 5M
 (production: 2M)"), plus `## Added` and `## Removed`. After writing or revising
-it, run `task knowledge`. Only a fold after a production landing, or knowledge
-maintenance, writes production notes. Borrowed knowledge is another team's:
-quote it as theirs, and never edit, commit or push in it.
+it, run `task knowledge`. Only a fold after a production landing, or gathering
+from repositories (`knowledge gather`, cc-setup), writes production notes.
+Gathering reads each repository at its production commit, or a test
+environment's with `--env`, never another branch. Borrowed knowledge is another team's: quote it as theirs, and
+never edit, commit or push in it.
 
 ## Sources
 
@@ -205,6 +206,8 @@ whole workspace into the root `sources/`.
 
 ## Hosts
 
-Claude Code reads CLAUDE.md, Gemini CLI reads GEMINI.md, and both import this
-file. Codex and Cursor read this file. Skills live in `.cc/skills/`, with
-pointers for each host. Docs: `.cc/docs/`.
+Claude Code reads CLAUDE.md, which imports this file. Codex, Cursor,
+Antigravity and Muse Code read this file (Antigravity reads GEMINI.md too).
+Skills live in `.agents/skills/`, which Codex, Antigravity and Muse Code read
+themselves; `.claude/skills/` and `.cursor/skills/` only point there.
+Docs: `.context-circuit/docs/`.

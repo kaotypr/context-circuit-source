@@ -404,10 +404,6 @@ rows:
     kind: template-data
     note: The seeded files, sources/README.md among them.
 
-  - match: internal/cc/app/vault.go
-    scenarios: [v3-secret-in-chat]
-    kind: cli-action
-
   - match: internal/cc/app/tasks.go
     scenarios: [v3-intent, v3-plan, v3-execute]
     kind: cli-action

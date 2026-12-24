@@ -15,7 +15,7 @@ func init() {
 	register(
 		command{name: "env list", summary: "the environments, each with its branches, deploy job, gate and try address", run: envList},
 		command{name: "env add", usage: "NAME --branch BRANCH [--deploy JOB] [--try URL] [--accounts REF] [--merge agent|person]", summary: "declare a test environment", run: envAdd},
-		command{name: "env set", usage: "NAME [--branch B] [--branch-for REPO=B] [--release PATTERN] [--deploy JOB] [--deploy-for REPO=JOB] [--after ENV|--no-after] [--merge agent|person] [--try URL] [--accounts REF] [--reveal allow|never] [--exclude REPO]", summary: "change an environment", run: envSet},
+		command{name: "env set", usage: "NAME [--branch B] [--branch-for REPO=B] [--release PATTERN] [--deploy JOB] [--deploy-for REPO=JOB] [--after ENV|--no-after] [--merge agent|person] [--try URL] [--accounts REF] [--exclude REPO]", summary: "change an environment", run: envSet},
 		command{name: "env remove", usage: "NAME", summary: "remove a test environment", run: envRemove},
 		command{name: "env check", summary: "refuse a broken environment file, and test that gh or glab can read each repository", run: envCheck},
 	)
@@ -160,7 +160,6 @@ func envSet(c *ctx, args []string) (*Result, error) {
 	merge := fs.String("merge", "\x00", "")
 	try := fs.String("try", "\x00", "")
 	accounts := fs.String("accounts", "\x00", "")
-	reveal := fs.String("reveal", "\x00", "")
 	fs.Var(&branchFor, "branch-for", "")
 	fs.Var(&deployFor, "deploy-for", "")
 	fs.Var(&exclude, "exclude", "")
@@ -183,13 +182,6 @@ func envSet(c *ctx, args []string) (*Result, error) {
 	set(&e.Merge, *merge)
 	set(&e.Try, *try)
 	set(&e.Accounts, *accounts)
-	switch *reveal {
-	case "\x00":
-	case "never", "":
-		e.Reveal = ""
-	default:
-		e.Reveal = *reveal
-	}
 	if *noAfter {
 		e.After = ""
 	}
@@ -232,9 +224,6 @@ func envSet(c *ctx, args []string) (*Result, error) {
 		r.Say("Production now opens only for changes confirmed in %s, for the exact commits confirmed.", e.After)
 		r.Say("The Git host's branch protection is the hard stop: protect each production branch so only people can merge.")
 	}
-	if *reveal == "allow" {
-		r.Say("The agent may now read %s vault values itself, for example to type a test password into a browser. Anything it reads can appear in its conversation.", name)
-	}
 	save(c, r, "workspace.yaml", fmt.Sprintf("env: set %s", name), []string{"workspace.yaml"})
 	return r, nil
 }
@@ -264,7 +253,7 @@ func envRemove(c *ctx, args []string) (*Result, error) {
 		return nil, err
 	}
 	r := &Result{}
-	r.Say("%s removed. Its difference files under knowledge/%s/ stay until clean removes them.", name, name)
+	r.Say("%s removed. Its difference files under knowledge/%s/ stay until clean removes them, and its own notes until you move or delete them.", name, name)
 	save(c, r, "workspace.yaml", "env: remove "+name, []string{"workspace.yaml"})
 	return r, nil
 }

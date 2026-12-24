@@ -7,8 +7,16 @@ the other.
 
 | Folder | Holds | Written by |
 | --- | --- | --- |
-| Production | Durable notes describing what is live | A fold after a production landing, or knowledge maintenance |
+| Production | Durable notes describing what is live | A fold after a production landing, or gathering from repositories |
 | Each test environment | One difference file per task there and not yet live | Landing, which copies it from the task |
+| Each test environment | Whole notes for what is there and no open task explains | Migration from 2.6, or gathering with an environment named |
+
+A whole note stands in for the production note at the same path. It exists
+because work can reach a test environment before the workspace records tasks:
+without it such work is either called live or known to nobody. A difference file
+whose task is archived counts as one too, since no answer reads that task. The diagnostic
+says when production has caught up with the code it names, and gathering the
+production note can drop it in the same commit.
 
 An empty test folder means that environment equals production. A single tree for
 everything was what 2.6 had, and a change merged to a test branch then read as
@@ -29,10 +37,29 @@ The fold needs no extra yes, because the person asked for production and the
 notes only catch up with it. What changed is told to them per note, before and
 after.
 
+## Starting from repositories that already exist
+
+A new workspace has code but no notes. Gathering turns what is live into notes
+without a task:
+
+1. The CLI names each repository's production branch and the commit there.
+2. The agent reads the code at that commit and writes the notes.
+3. After the person's yes, the CLI stamps each note with those commits.
+4. It saves them in one knowledge commit, on its own branch where the
+   workspace reviews production notes.
+
+The CLI writes no prose, and never reads a branch in development as live.
+Naming a test environment reads that environment's commit instead, for its own
+notes.
+2.6 asked for the same thing in plain words. 3.0 gives it a command, so the
+stamp and the commit message are the ones check accepts.
+
 ## A question is answered per environment
 
-An answer starts from the production notes and adds the differences Git still
-finds in the environment asked about. The copy alone is not trusted: if its
+An answer starts from the production notes, with the environment's own notes in
+place of those at the same path, and adds the differences Git still finds
+there. An answer about production names a matching note that only a test
+environment has, as not live. The copy alone is not trusted: if its
 task was reverted there, it is left out. Code no task owns is counted, since it
 may change the answer in a way no note describes.
 
@@ -63,10 +90,12 @@ layout's diagnostic.
 
 Owner:
 
-- `context-circuit-source@internal/cc/app/knowledge.go` — asking, the note
-  findings, and stamps.
+- `context-circuit-source@internal/cc/app/knowledge.go` — asking, gathering, the
+  note findings, and stamps.
 - `context-circuit-source@internal/cc/app/delivery.go` — landing and folding.
 - `context-circuit-source@internal/workspace/inspect.go` — the diagnostic these
   source notes are checked with.
 - `context-circuit-source@product/v3/skills/cc-ask/SKILL.md` — how an answer is
   composed.
+- `context-circuit-source@product/v3/skills/cc-setup/SKILL.md` — how notes are
+  gathered from existing repositories.

@@ -47,12 +47,6 @@ opened a terminal.
 3. **As a member who writes in my own language, I want replies in it and in the
    tone I chose,** so that they read like my team wrote them.
 
-## [Test secrets in the vault](../domains/vault.md)
-
-1. **As a member, I want to give the agent a test login without writing it in
-   the chat,** so that it can check the change and nobody reads the password
-   later.
-
 ## [Working copies and environment reuse](../domains/worktrees-and-reuse.md)
 
 1. **As a member, I want my own uncommitted files left alone,** so that letting

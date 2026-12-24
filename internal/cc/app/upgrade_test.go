@@ -39,7 +39,6 @@ func (w *world) age(pin string, older map[string]string) {
 		}
 	}
 	w.write(assets.V3Manifest, m)
-	w.write(".cc/CLI_VERSION", pin+"\n")
 	w.write(".context-circuit/CLI_VERSION", pin+"\n")
 	git(w.t, w.ws, "add", "-A")
 	git(w.t, w.ws, "commit", "--quiet", "-m", "aged")
@@ -48,14 +47,14 @@ func (w *world) age(pin string, older map[string]string) {
 func TestUpgrade(t *testing.T) {
 	w := newWorld(t)
 	w.age("3.0.0", map[string]string{
-		"AGENTS.md":                    "old rules\n",
-		".cc/docs/how-it-works.md":     "old docs\n",
-		".cc/skills/cc-old/SKILL.md":   "gone in the new one\n",
-		".cc/skills/cc-ask/SKILL.md":   "old ask\n",
-		".cc/skills/cc-mine2/SKILL.md": "shipped once\n",
+		"AGENTS.md":                             "old rules\n",
+		".context-circuit/docs/how-it-works.md": "old docs\n",
+		".agents/skills/cc-old/SKILL.md":        "gone in the new one\n",
+		".agents/skills/cc-ask/SKILL.md":        "old ask\n",
+		".agents/skills/cc-mine2/SKILL.md":      "shipped once\n",
 	})
 	w.write("AGENTS.md", "old rules\nand our own line\n")
-	w.write(".cc/skills/cc-mine2/SKILL.md", "shipped once, then ours\n")
+	w.write(".agents/skills/cc-mine2/SKILL.md", "shipped once, then ours\n")
 	w.write(".gitignore", ".local/\nrepositories/\n.worktrees/\nours.log\n")
 	git(t, w.ws, "add", "-A")
 	git(t, w.ws, "commit", "--quiet", "-m", "ours")
@@ -65,7 +64,7 @@ func TestUpgrade(t *testing.T) {
 	if code != 0 {
 		t.Fatal(out)
 	}
-	has(t, out, "from CLI 3.0.0 to 3.1.0", "write .cc/docs/how-it-works.md", "remove .cc/skills/cc-old/SKILL.md", "Kept as they are", "  AGENTS.md", "cc-upgrade-3.1.0")
+	has(t, out, "from CLI 3.0.0 to 3.1.0", "write .context-circuit/docs/how-it-works.md", "remove .agents/skills/cc-old/SKILL.md", "Kept as they are", "  AGENTS.md", "cc-upgrade-3.1.0")
 	if git(t, w.ws, "status", "--porcelain") != "" || git(t, w.ws, "rev-parse", "HEAD") != head {
 		t.Fatal("the preview changed the workspace")
 	}
@@ -89,17 +88,15 @@ func TestUpgrade(t *testing.T) {
 		return string(b)
 	}
 	has(t, read("AGENTS.md"), "our own line")
-	has(t, read(".cc/skills/cc-mine2/SKILL.md"), "then ours")
-	hasNot(t, read(".cc/docs/how-it-works.md"), "old docs")
-	hasNot(t, read(".cc/skills/cc-ask/SKILL.md"), "old ask")
-	if fileExists(filepath.Join(w.ws, ".cc/skills/cc-old")) {
+	has(t, read(".agents/skills/cc-mine2/SKILL.md"), "then ours")
+	hasNot(t, read(".context-circuit/docs/how-it-works.md"), "old docs")
+	hasNot(t, read(".agents/skills/cc-ask/SKILL.md"), "old ask")
+	if fileExists(filepath.Join(w.ws, ".agents/skills/cc-old")) {
 		t.Fatal("a file the new version dropped stayed")
 	}
 	has(t, read(".gitignore"), "ours.log", "/.claude/agents/cc-*.md")
-	for _, p := range []string{".cc/CLI_VERSION", ".context-circuit/CLI_VERSION"} {
-		if strings.TrimSpace(read(p)) != "3.1.0" {
-			t.Fatalf("%s is %s", p, read(p))
-		}
+	if p := ".context-circuit/CLI_VERSION"; strings.TrimSpace(read(p)) != "3.1.0" {
+		t.Fatalf("%s is %s", p, read(p))
 	}
 	// Tasks, settings and members are the workspace's own.
 	has(t, read("workspace.yaml"), "shop")
@@ -143,7 +140,7 @@ func TestUpgradeToAnotherVersion(t *testing.T) {
 	if code == 0 {
 		t.Fatal(out)
 	}
-	has(t, out, ".cc/install.sh --version 3.1.0")
+	has(t, out, ".context-circuit/install.sh --version 3.1.0")
 	for _, bad := range []string{"2.6.0", "../../x", "3.1.0/../../evil", "latest"} {
 		if out, code = w.runVersion("3.0.0", "upgrade", "--to", bad); code != 2 {
 			t.Fatalf("--to %s: %d %s", bad, code, out)
@@ -171,5 +168,77 @@ func TestVersionOrder(t *testing.T) {
 				t.Errorf("versionLess(%s, %s) is %v", order[i], order[j], i >= j)
 			}
 		}
+	}
+}
+
+// TestUpgradeFromRC1 moves a workspace laid out as 3.0.0-rc.1 left it, with
+// its shipped files under .cc/ and only pointers in .agents/skills/, to the
+// layout under .context-circuit/ with the skills themselves in .agents/skills/.
+func TestUpgradeFromRC1(t *testing.T) {
+	w := newWorld(t)
+	read := func(p string) string {
+		b, _ := os.ReadFile(filepath.Join(w.ws, p))
+		return string(b)
+	}
+	files, err := assets.V3Files("3.0.0-rc.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest strings.Builder
+	record := func(p, text string) {
+		w.write(p, text)
+		manifest.WriteString(assets.V3Hash([]byte(text)) + "  " + p + "\n")
+	}
+	for p, b := range files {
+		switch {
+		case p == assets.V3Manifest:
+			os.Remove(filepath.Join(w.ws, p))
+		case strings.HasPrefix(p, ".context-circuit/") && p != ".context-circuit/CLI_VERSION" && p != ".context-circuit/VERSION":
+			os.Remove(filepath.Join(w.ws, p))
+			record(".cc/"+strings.TrimPrefix(p, ".context-circuit/"), string(b))
+		case strings.HasPrefix(p, ".agents/skills/"):
+			os.Remove(filepath.Join(w.ws, p))
+			record(".cc/skills/"+strings.TrimPrefix(p, ".agents/skills/"), string(b))
+			if strings.Count(p, "/") == 3 && strings.HasSuffix(p, "/SKILL.md") {
+				record(p, "pointer to .cc/skills\n")
+			}
+		}
+	}
+	record(".cc/docs/rc1-only.md", "dropped since\n")
+	w.write(".cc/docs/flow.md", "our own walkthrough\n")
+	w.write(".cc/MANIFEST", manifest.String())
+	w.write(".cc/VERSION", "3.0.0-rc.1\n")
+	w.write(".cc/CLI_VERSION", "3.0.0-rc.1\n")
+	os.Remove(filepath.Join(w.ws, ".context-circuit/VERSION"))
+	w.write(".context-circuit/CLI_VERSION", "3.0.0-rc.1\n")
+	w.write(".claude/settings.json", `{"permissions":{"allow":["Bash(sh .cc/cli:*)","Bash(npm test:*)"]}}`)
+	git(t, w.ws, "add", "-A")
+	git(t, w.ws, "commit", "--quiet", "-m", "as rc.1 left it")
+
+	out, code := w.runVersion("3.0.1", "upgrade", "--confirm")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	has(t, out, "remove .cc/cli", "remove .cc/docs/rc1-only.md", "remove .cc/MANIFEST", "write .context-circuit/cli", "Kept as they are", "  .cc/docs/flow.md")
+	for _, p := range []string{".context-circuit/cli", ".context-circuit/MANIFEST", ".context-circuit/docs/flow.md", ".claude/skills/cc-task/SKILL.md"} {
+		if read(p) == "" {
+			t.Errorf("%s was not written", p)
+		}
+	}
+	has(t, read(".agents/skills/cc-task/SKILL.md"), "name: cc-task")
+	hasNot(t, read(".agents/skills/cc-task/SKILL.md"), "pointer")
+	if strings.TrimSpace(read(".context-circuit/CLI_VERSION")) != "3.0.1" {
+		t.Errorf("pin: %s", read(".context-circuit/CLI_VERSION"))
+	}
+	has(t, read(".claude/settings.json"), "Bash(sh .context-circuit/cli:*)", "npm test")
+	hasNot(t, read(".claude/settings.json"), ".cc/")
+	for _, p := range []string{".cc/cli", ".cc/MANIFEST", ".cc/VERSION", ".cc/skills"} {
+		if fileExists(filepath.Join(w.ws, p)) {
+			t.Errorf("%s stayed", p)
+		}
+	}
+	// The one file the team edited is kept for them, and nothing else is.
+	if entries, _ := os.ReadDir(filepath.Join(w.ws, ".cc")); len(entries) != 1 || entries[0].Name() != "docs" {
+		t.Errorf(".cc holds %v", entries)
 	}
 }
